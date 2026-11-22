@@ -15,17 +15,19 @@ its render properties) are an ABI contract with the game's binary: the vtable
 order and the structure layouts are fixed by `SimCity 4.exe`, not by us. These
 headers are the reverse-engineered description of that contract.
 
-The compiled code here is deliberately tiny: two `.cpp` files that do COM
-registration and string handling. Everything else is interface declaration.
+The compiled code here is deliberately tiny: three `.cpp` files that do COM
+registration, string handling and a base window procedure. Everything else is
+interface declaration.
 
 ## Provenance
 
-### gzcom-dll (29 files)
+### gzcom-dll (38 files)
 
 <https://github.com/nsgomez/gzcom-dll> · Copyright (C) 2016 Nelson Gomez,
-(C) 2024 memo, and contributors · LGPL-2.1-or-later · copied at `4116330`
-(2026-10-05), by way of scvk's vendored copy, which is byte-identical to
-upstream for every file listed here
+(C) 2024 memo, (C) 2024-2026 Nicholas Hayes, and contributors ·
+LGPL-2.1-or-later · copied at `634ca71` (2026-11-07). The first 29 files came
+at `4116330` by way of scvk's vendored copy and were re-copied at `634ca71`
+when the window headers were added.
 
 | Path | Role |
 |---|---|
@@ -35,16 +37,19 @@ upstream for every file listed here
 | `include/cIGZFrameWork.h`, `include/cIGZFrameWorkHooks.h` | Game lifecycle hooks |
 | `include/cIGZApp.h`, `include/cISC4App.h` | The game's application object, which owns the preferences and the render properties |
 | `include/cIGZCmdLine.h` | The game's launch options |
-| `include/SC4Preferences.h` and the twelve `include/SC4*Preferences*.h` it includes | The game's saved preferences, among them the video preferences the options menu edits |
+| `include/SC4Preferences.h`, the twelve `include/SC4*Preferences*.h` it includes, and `include/SC4Point.h` | The game's saved preferences, among them the video preferences the options menu edits |
 | `include/cISC4RenderProperties.h` | The property store Graphics Rules.sgr fills |
 | `include/cIGZString.h`, `include/cRZBaseString.h`, `src/cRZBaseString.cpp` | Game-compatible string type |
 | `include/cRZAutoRefCount.h` | Scoped refcount helper |
 | `include/GZCLSIDDefs.h` | Well-known class IDs |
+| `include/cIGZWin.h`, `include/cIGZWinMgr.h`, `include/cIGZWinProc.h`, `include/cGZMessage.h` | The game's windows, their manager and the messages they send |
+| `include/cRZBaseWinProc.h`, `src/cRZBaseWinProc.cpp` | Base window procedure |
+| `include/cIGZUIScriptService.h`, `include/cGZPersistResourceKey.h` | Building windows from the game's UI scripts |
 
 ## Build integration
 
-Add `vendor/include` to the compiler's include path and compile the two files
-in `vendor/src`. They include their headers through `../include/`, so the
+Add `vendor/include` to the compiler's include path and compile the three
+files in `vendor/src`. They include their headers through `../include/`, so the
 layout has to stay as it is.
 
 ## Updating
