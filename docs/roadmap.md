@@ -14,24 +14,29 @@ What the game does today, and the addresses behind it, is in
 - [x] Log the video preferences and every render property after the rules ran
 - [x] Verify in game (2026-11-22, 641, edited Graphics Rules.sgr): loads,
       levels are saved as 1 Low, 2 Medium, 3 High
-- [ ] Read the debug log once on a stock Graphics Rules.sgr, to see the values
-      a fresh install starts with
+- [x] ~~Read the debug log once on a stock Graphics Rules.sgr~~: no longer
+      needed, since the plugin sets every value itself and never reads the file
 
 ## Phase 1: Graphics options
 
 ### Settings without the .sgr files
 
-- [ ] Find what `0x7D13C0` does when Graphics Rules.sgr fails to load, and
-      whether the game runs with the file missing
-- [ ] Find how the menu's Accept applies a level: through the config rule
-      manager's option groups, or straight to the render properties
-- [ ] Hold the option groups in the plugin, with the stock Low, Medium and High
+- [x] Find what `0x7D13C0` does when Graphics Rules.sgr fails to load: three
+      bare fallback rules and no option groups, so the game runs but no level
+      sets anything
+- [x] Find how the menu applies a level: `ApplyVideoPreferences` asks the rules
+      object for each group's level, which copies that level's properties into
+      the render properties
+- [x] Hold the option groups in the plugin, with the stock Low, Medium and High
       values, and set the render properties from them, so neither `.sgr` file
-      is needed
+      is needed (2026-11-22: four slots of the rules object replaced, verified
+      in game, every property as the edited file had it but `useVertexBuffers`,
+      now at the game's default)
 - [ ] Modern defaults for a first start: High everywhere, the desktop's
       resolution, 32-bit, `useSecondStage true`, `texBindMaxFree 8`,
-      `dirtyRectMergeFrames 2`, `soundDetail 2`
-- [ ] A stock or hand-edited Graphics Rules.sgr no longer changes anything the
+      `dirtyRectMergeFrames 2`, `soundDetail 2`. In place, but not yet tried on
+      a fresh `SimCity 4.cfg`
+- [x] A stock or hand-edited Graphics Rules.sgr no longer changes anything the
       plugin sets
 
 ### New Graphic Options menu
@@ -61,7 +66,9 @@ What the game does today, and the addresses behind it, is in
       renderer whose DLL is missing stays listed but greyed out, with the mod
       named in its label: "Vulkan (SCVK Not Installed)", "DirectX 11 (SCD3D11
       Not Installed)"
-- [ ] Default Settings applies the plugin's modern defaults
+- [ ] Default Settings applies the plugin's modern defaults (the stock window's
+      already does, through `GetAutoVideoPreferences`, with 1024x768 for the
+      size)
 - [ ] Changes that only take effect on the next start (renderer, likely the
       resolution) say so in the menu
 

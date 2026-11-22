@@ -10,4 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A DLL plugin that loads into SimCity 4 and writes `SC4OptionsAPI.log` beside itself
-- The log lists the game's video preferences, and with `LogLevel=debug` every graphics setting Graphics Rules.sgr left behind
+- Graphics settings built into the plugin: `Graphics Rules.sgr` and `Video Cards.sgr` are no longer read, so stock, edited or missing files make no difference
+- Every Low, Medium and High level keeps the stock file's values, and a first start picks High and on everywhere
+- The log lists the game's video preferences, and with `LogLevel=debug` every graphics setting and each level the game applies

@@ -28,12 +28,12 @@ namespace optionsapi
 	//// Public API
 
 	/**
-	 * Logs the graphics state Graphics Rules.sgr and the saved preferences left behind: the
-	 * video preferences the Graphic Options menu edits at the info level, and every render
+	 * Logs the graphics state the rules and the saved preferences left behind: the video
+	 * preferences the Graphic Options menu edits at the info level, and every render
 	 * property with its value at the debug level.
 	 *
-	 * This is the baseline the plugin's own options have to reproduce before they can stand
-	 * in for the two .sgr files, so it runs on every launch rather than only on request.
+	 * It runs on every launch rather than only on request, so a player's log always shows
+	 * what the game draws with.
 	 */
 	void LogGraphicsState(cISC4App& application);
 }

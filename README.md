@@ -24,12 +24,13 @@ Arts Inc. or Maxis.
 
 ## Status
 
-**Early development.** Nothing changes in game yet.
+**Early development.** The `.sgr` files are no longer needed, but the options
+menus are still the game's own.
 
 | Area | Status |
 |---|---|
 | Plugin loads and writes `SC4OptionsAPI.log` | Working |
-| Graphics settings without the `.sgr` files | Planned |
+| Graphics settings without the `.sgr` files | Working |
 | New Graphic Options menu | Planned |
 | Play Options menu | Planned |
 | Mod options menu and API | Planned |

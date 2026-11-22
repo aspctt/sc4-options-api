@@ -43,9 +43,10 @@ namespace optionsapi
 			LogInfo("Levels: visual effects %u, cars and sims %u, shadows %u, texture quality %u, city detail %u, building draw speed %u.", video.visualEffects, video.carsAnsSims, video.shadows, video.textureQuality, video.cityDetail, video.buildingLoaderSpeedGroup);
 			LogInfo("Switches: clouds and fog %u, waves %u, translucency %u, cursor %u, variable speed automata %u.", video.bAtmosphericEffects, video.bWaterEffects, video.bTranslucency, video.cursorType, video.variableSpeedAutomata);
 
-			// The game passes this byte to Graphics Rules.sgr as prefsFirstTime (0x7CFFE2),
-			// which makes the rules pick every option afresh on the next start.
-			LogInfo("First-time flag (prefsFirstTime): %u.", video.field0_0x0);
+			// While this byte is set, the next start fills every level in afresh from the
+			// rules' picks and clears it (0x44C4BA). Graphics Rules.sgr saw it as
+			// prefsFirstTime (0x7CFFE2).
+			LogInfo("First-time flag: %u.", video.field0_0x0);
 		}
 
 		/**

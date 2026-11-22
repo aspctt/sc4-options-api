@@ -80,8 +80,8 @@ with the rules' own numbers, 1 Low, 2 Medium and 3 High, the switches as 0 and
 1, and the cursor as 1 for colour (`CursorColor`). `driverType` was 1 with scvk
 drawing.
 
-`cISC4App` also has `ApplyVideoPreferences` and `GetAutoVideoPreferences`. The
-second probably reruns the rules for Default Settings (*unverified*).
+`cISC4App` also has `ApplyVideoPreferences` and `GetAutoVideoPreferences`, which
+hand the levels to the rules object and read its picks back (see below).
 
 ### Graphics Rules.sgr
 
@@ -90,8 +90,12 @@ the GZCOM (class `0x5CF9459A`, interface `0x1CF94583`; `cSC4ConfigRuleManager`
 in the Mac symbols), fills in the machine's details, then reads
 `Graphics Rules.sgr` and after it an optional `Graphics Options.sgr`, which no
 stock install ships. It sets `prefsFirstTime` from the preferences' first byte.
-Its caller (`0x7D1890`) runs `0x7D13C0` instead when it fails, which is probably
-a built-in fallback (*unverified*).
+It is the only code that names either file. Its caller, the rules object's Init
+(`0x7D1890`), runs `0x7D13C0` instead when it fails, which logs "Using fallback
+rules." and builds three bare rules: "standard software" and "standard hardware",
+which only switch `renderCloudsAndFog`, `renderShadows`, `renderDecals` and
+`useSecondStage`, and "two stages". It defines no option groups, so without the
+file every menu level sets nothing.
 
 `Video Cards.sgr` is never named in the executable. Only the last line of
 Graphics Rules.sgr pulls it in (`sinclude`), to turn PCI IDs into card names for
@@ -155,7 +159,56 @@ Low or Medium with 800x600 or 1024x768 at 16-bit, and players fix it by
 editing these files by hand. The edited copy on the development machine sets
 High everywhere, `useSecondStage true`, `texBindMaxFree 8`,
 `dirtyRectMergeFrames 2`, `soundDetail 2`, DayNight and BuildingVariety on High,
-which is a good starting point for the plugin's defaults.
+which is a good starting point for the plugin's defaults. It also sets
+`useVertexBuffers false`, which no stock rule touches (the game's default is
+true; scvk declines the vertex buffer extension, so it changes nothing there).
+
+### The rules object
+
+The app keeps the rules in one object, GZCOM class `0x0A1D8285` (interface
+`0x0A1D8284`, factory `0x7D1030`, virtual table `0xABB34C`), and nothing but the
+app touches it. Its slots after QueryInterface, AddRef and Release, named after
+the Mac symbols:
+
+| Slot | Address | Name | What it does |
+|---|---|---|---|
+| 3 | `0x7D1890` | Init | Keeps the render properties (+0x40), gathers the machine's details (`0x7CF780`), loads the file (`0x7CFE10`) or the fallback |
+| 4 | `0x7D18E0` | SetOptionsFromConfiguration | Runs the rules (`0x7D10B0`): sets each matching rule's properties and notes the level it picks per group; `-writeLog` writes `-config-log.txt` |
+| 5 | `0x7D0420` | LogConfigurationToFile | Never called |
+| 6 | `0x7CE870` | ApplyOptionGroupSetting(group, level) | Copies that level's properties into the render properties (`0x7CE1F0`) |
+| 7 | `0x7CE8D0` | GetOptionGroupAutoSetting(group) | The level the rules picked |
+
+The option groups sit at +0x18 as 16-byte entries: the picked level, then a
+vector of 36-byte property sets indexed by level number, each three vectors of
+(ID, value) pairs for bool, int and float properties. A level past the end does
+nothing.
+
+The app's startup (`0x44C320`) creates the object (`0x44C48F`, kept at app
++0x624), calls Init with the render properties and SetOptionsFromConfiguration.
+On a first start (first byte of the video preferences set) it fills the
+preferences from `GetAutoVideoPreferences`, replaces the size and depth with the
+desktop's, writes the DayNight pick into the preferences' first byte (on 0, off
+1) and saves. Then it calls `ApplyVideoPreferences`.
+
+`ApplyVideoPreferences` (`0x44A1C0`) calls ApplyOptionGroupSetting for groups 0
+to 10 and 15 with the saved bytes, then broadcasts message `0xC9F775BB`.
+`GetAutoVideoPreferences` (`0x44A330`) reads the picks of the same groups back,
+sets fullscreen, and turns ScreenSize 0 to 3 into 800x600, 1024x768, 1280x1024 or
+1600x1200 and ScreenDepth 0 and 1 into 16 and 32. BuildingVarietyGroup (14) is
+never applied, and DayNight (13) only at a first start.
+
+The Graphic Options window (handler `0x791D70`) saves and calls
+ApplyVideoPreferences when it applies its choices (`0x792CAB`, `0x792E1D`), and
+its Default Settings fills the preferences from GetAutoVideoPreferences
+(`0x792EAE`) before refreshing its controls (`0x78FFC0`).
+
+The render properties (`cSC4RenderProperties`, virtual table `0xABB6C0`) look
+names up without regard to case and return -1 for an unknown one (`0x7DE1F0`).
+Their setters do not check the ID (`0x7DDE60`).
+
+SC4 Options API replaces slots 3, 4, 6 and 7 with its own (`GraphicsRules.cpp`),
+so neither `.sgr` file is opened and the levels come from built-in tables of the
+stock values (`OptionGroups.cpp`).
 
 ## Other plugins in the same place
 
