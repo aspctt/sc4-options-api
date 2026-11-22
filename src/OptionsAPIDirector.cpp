@@ -19,11 +19,13 @@
 
 //// Dependencies
 
+#include "GraphicOptionsWindow.h"
 #include "GraphicsReport.h"
 #include "GraphicsRules.h"
 #include "Logger.h"
 #include "SC4Version.h"
 #include "Settings.h"
+#include "UIScripts.h"
 #include "version.h"
 
 #include <cIGZApp.h>
@@ -51,9 +53,9 @@ namespace optionsapi
 	/**
 	 * Registers SC4 Options API with the game and hears its lifecycle.
 	 *
-	 * It puts the plugin's graphics rules in place as soon as it loads, which is before the
-	 * app creates its rules object, and once the game is up it reports the graphics state
-	 * those rules and the saved preferences produced.
+	 * It puts the plugin's graphics rules and its Graphic Options window in place as soon as
+	 * it loads, which is before the app creates its rules object, and once the game is up it
+	 * reports the graphics state those rules and the saved preferences produced.
 	 */
 	class cOptionsAPIDirector final : public cRZCOMDllDirector
 	{
@@ -72,6 +74,12 @@ namespace optionsapi
 			LogInfo("Detected SimCity 4 version %u.", GetGameVersion());
 
 			InstallGraphicsRules();
+
+			// The window is built from one of the plugin's UI scripts, so it needs them first
+			if (InstallUIScripts())
+			{
+				InstallGraphicOptionsWindow();
+			}
 
 			// Hear when the game is up, which is when the rules have run and the preferences
 			// are loaded, and when it shuts down

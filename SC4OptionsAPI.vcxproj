@@ -122,6 +122,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\GamePatch.cpp" />
+    <ClCompile Include="src\GraphicOptionsWindow.cpp" />
     <ClCompile Include="src\GraphicsReport.cpp" />
     <ClCompile Include="src\GraphicsRules.cpp" />
     <ClCompile Include="src\Logger.cpp" />
@@ -129,6 +130,7 @@
     <ClCompile Include="src\OptionsAPIDirector.cpp" />
     <ClCompile Include="src\SC4Version.cpp" />
     <ClCompile Include="src\Settings.cpp" />
+    <ClCompile Include="src\UIScripts.cpp" />
   </ItemGroup>
   <!--
     Vendored sources keep the level they were written for. They are not ours to
@@ -150,12 +152,14 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\GamePatch.h" />
+    <ClInclude Include="src\GraphicOptionsWindow.h" />
     <ClInclude Include="src\GraphicsReport.h" />
     <ClInclude Include="src\GraphicsRules.h" />
     <ClInclude Include="src\Logger.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\SC4Version.h" />
     <ClInclude Include="src\Settings.h" />
+    <ClInclude Include="src\UIScripts.h" />
     <ClInclude Include="src\version.h" />
   </ItemGroup>
   <ItemGroup>

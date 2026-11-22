@@ -21,7 +21,7 @@ interface declaration.
 
 ## Provenance
 
-### gzcom-dll (38 files)
+### gzcom-dll (39 files)
 
 <https://github.com/nsgomez/gzcom-dll> · Copyright (C) 2016 Nelson Gomez,
 (C) 2024 memo, (C) 2024-2026 Nicholas Hayes, and contributors ·
@@ -42,7 +42,7 @@ when the window headers were added.
 | `include/cIGZString.h`, `include/cRZBaseString.h`, `src/cRZBaseString.cpp` | Game-compatible string type |
 | `include/cRZAutoRefCount.h` | Scoped refcount helper |
 | `include/GZCLSIDDefs.h` | Well-known class IDs |
-| `include/cIGZWin.h`, `include/cIGZWinMgr.h`, `include/cIGZWinProc.h`, `include/cGZMessage.h` | The game's windows, their manager and the messages they send |
+| `include/cIGZWin.h`, `include/cIGZWinGen.h`, `include/cIGZWinMgr.h`, `include/cIGZWinProc.h`, `include/cGZMessage.h` | The game's windows, their manager and the messages they send |
 | `include/cRZBaseWinProc.h`, `src/cRZBaseWinProc.cpp` | Base window procedure |
 | `include/cIGZUIScriptService.h`, `include/cGZPersistResourceKey.h` | Building windows from the game's UI scripts |
 
