@@ -1,0 +1,65 @@
+# SC4 Options API
+
+Modern graphics, play and mod options for SimCity 4.
+
+SimCity 4 picks its graphics settings from two files written in 2003,
+`Graphics Rules.sgr` and `Video Cards.sgr`, which know no graphics card made in
+the last twenty years. Its options menu still offers 800x600 to 1600x1200, a
+choice of 16-bit colour and a "Hardware" renderer that means DirectX 7.
+
+SC4 Options API is a DLL plugin that takes this over:
+
+- Graphics settings that need neither `.sgr` file, with sensible defaults for
+  any modern PC
+- A new Graphic Options menu: sliders for the quality settings, every
+  resolution your display supports, fullscreen, borderless or windowed, and a
+  choice between the modern renderers ([scvk](https://github.com/aspctt/scvk)
+  for Vulkan, [scd3d11](https://github.com/caspervg/scd3d11) for DirectX 11),
+  Software and the game's own DirectX 7
+- Later, a reworked Play Options menu, and a menu where other DLL mods can list
+  their own settings through the plugin's API
+
+This project is not affiliated with, endorsed by, or supported by Electronic
+Arts Inc. or Maxis.
+
+## Status
+
+**Early development.** Nothing changes in game yet.
+
+| Area | Status |
+|---|---|
+| Plugin loads and writes `SC4OptionsAPI.log` | Working |
+| Graphics settings without the `.sgr` files | Planned |
+| New Graphic Options menu | Planned |
+| Play Options menu | Planned |
+| Mod options menu and API | Planned |
+
+The plan is in [docs/roadmap.md](docs/roadmap.md), and what is known about how the
+game handles its graphics options is in
+[docs/graphics-options.md](docs/graphics-options.md).
+
+## Installation
+
+1. Close SimCity 4.
+2. Copy `SC4OptionsAPI.dll` into the `Plugins` folder in the SimCity 4
+   installation directory, or the one in your `Documents\SimCity 4` folder.
+3. Optionally copy `SC4OptionsAPI.ini` next to it, to change the log level.
+
+Made for SimCity 4 version 641, the latest patch.
+
+## Building
+
+Open `SC4OptionsAPI.sln` in Visual Studio 2022 or later with the C++ desktop
+workload, or build from a developer prompt:
+
+```
+msbuild SC4OptionsAPI.sln /p:Configuration=Release /p:Platform=Win32
+```
+
+The DLL lands in `Release\`. SimCity 4 is a 32-bit game, so there is no 64-bit
+build.
+
+## License
+
+LGPL-2.1-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE), and
+[vendor/README.md](vendor/README.md) for the third-party sources.

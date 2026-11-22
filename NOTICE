@@ -1,0 +1,46 @@
+SC4 Options API: modern graphics, play and mod options for SimCity 4
+Copyright (C) 2026 aspctt
+
+SC4 Options API is free software: you may redistribute it and/or modify it under
+the terms of the GNU Lesser General Public License as published by the Free
+Software Foundation, either version 2.1 of the License, or (at your option) any
+later version. See LICENSE for the full text.
+
+SC4 Options API is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public License for more
+details.
+
+
+TRADEMARKS
+
+"SimCity" and "SimCity 4" are trademarks of Electronic Arts Inc. "Maxis" is a
+trademark of Electronic Arts Inc. This project is not affiliated with, endorsed
+by, or supported by Electronic Arts Inc. or Maxis.
+
+SC4 Options API is an independently developed modification. It contains no code
+or assets from SimCity 4, and it is not a substitute for owning the game. It
+links dynamically against SimCity 4 at runtime through the game's own GZCOM
+plugin interface, which is the use the GNU Lesser General Public License
+expressly permits.
+
+Other trademarks and registered trademarks are the property of their respective
+holders.
+
+
+THIRD-PARTY COMPONENTS
+
+The `vendor/` directory contains source files from the project listed below.
+Each file retains its original copyright and license notice. All are licensed
+under the GNU Lesser General Public License, version 2.1 or (at your option) any
+later version, the same terms as SC4 Options API itself. See vendor/README.md for
+a per-file provenance record.
+
+  gzcom-dll: an open-source DLL Plugin SDK for SimCity 4
+  https://github.com/nsgomez/gzcom-dll
+  Copyright (C) 2016 Nelson Gomez; Copyright (C) 2024 memo; and contributors
+  LGPL-2.1-or-later
+
+      Provides the GZCOM interface declarations that describe SimCity 4's
+      plugin ABI, its preferences and its render properties, and the COM
+      director implementation that registers SC4 Options API with the game.

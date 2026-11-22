@@ -1,0 +1,59 @@
+/*
+ * SC4 Options API - modern graphics, play and mod options for SimCity 4
+ *
+ * Copyright (C) 2026 aspctt
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation, under
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see <https://www.gnu.org/licenses/>.
+ */
+
+// The version Windows shows on the DLL's Details tab, which setup checks such as scvk's
+// read from every plugin. The numbers come from version.h, so a release changes them there
+// and nowhere else.
+
+//// Dependencies
+
+#include <winver.h>
+#include "version.h"
+
+//// Version
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     OPTIONS_API_VERSION_MAJOR, OPTIONS_API_VERSION_MINOR, OPTIONS_API_VERSION_PATCH, 0
+PRODUCTVERSION  OPTIONS_API_VERSION_MAJOR, OPTIONS_API_VERSION_MINOR, OPTIONS_API_VERSION_PATCH, 0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_DLL
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+	BLOCK "StringFileInfo"
+	BEGIN
+		// US English, Unicode
+		BLOCK "040904B0"
+		BEGIN
+			VALUE "CompanyName", "aspctt"
+			VALUE "FileDescription", "SC4 Options API, modern graphics, play and mod options for SimCity 4"
+			VALUE "FileVersion", OPTIONS_API_VERSION_STRING
+			VALUE "InternalName", "SC4OptionsAPI"
+			VALUE "LegalCopyright", "Copyright (C) 2026 aspctt. LGPL 2.1 or later."
+			VALUE "OriginalFilename", "SC4OptionsAPI.dll"
+			VALUE "ProductName", "SC4 Options API"
+			VALUE "ProductVersion", OPTIONS_API_VERSION_STRING
+		END
+	END
+	BLOCK "VarFileInfo"
+	BEGIN
+		VALUE "Translation", 0x409, 1200
+	END
+END
