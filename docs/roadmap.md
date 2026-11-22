@@ -61,6 +61,8 @@ What the game does today, and the addresses behind it, is in
       0.05, 1e-4) likely needs even steps on a log scale
 - [ ] Keep the Clouds/Fog, Waves, UI Translucency, Color Cursor and Variable
       Speed Automata checkboxes
+- [ ] No Color Quality row; keep every renderer at 32-bit, as scvk's
+      `ColourDepth.cpp` does for itself, including when `-r` asks for 16
 - [ ] Resolution dropdown listing every mode Windows reports for the display.
       A dropdown here because the list is long and differs on every PC
 - [ ] Window mode choice: Fullscreen, Borderless, Windowed. Radio buttons like
@@ -107,7 +109,9 @@ What the game does today, and the addresses behind it, is in
 - [ ] A callback when a value changes, so a mod can apply it without a restart
 - [ ] A small example plugin and header for mod authors
 
-## Open questions
+## Decided
 
-- Should Color Quality go? Every modern renderer runs at 32-bit, and scvk
-  already forces it, but the option itself is still to be decided.
+- Color Quality goes (2026-11-22): the new menu has no 16-bit choice and the
+  game always runs at 32-bit. Every modern renderer does, scvk already forces
+  it, and 16-bit only remains as a fallback when a fullscreen size is not
+  listed.
