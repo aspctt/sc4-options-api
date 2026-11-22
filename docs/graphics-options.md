@@ -163,6 +163,21 @@ which is a good starting point for the plugin's defaults. It also sets
 `useVertexBuffers false`, which no stock rule touches (the game's default is
 true; scvk declines the vertex buffer extension, so it changes nothing there).
 
+It keeps every option group as stock and drops every card rule, so it no longer
+includes Video Cards.sgr. The edits in its Video Cards.sgr (a dgVoodoo entry, a
+GeForce GTX 1080 and an RTX 3070 under device `0x10de`, which is NVIDIA's vendor
+ID rather than the card's `0x2484`) therefore never took effect. The stock files
+on that machine are kept beside the edited ones as `Graphics Rules.sgr.default`
+and `Video Cards.sgr.default`.
+
+On a modern PC the stock rules would also apply card rules the plugin leaves
+out, if the reported card name matches (*unverified* which name a modern driver
+reports): "Poor color cursor" gives every `Intel*` card the black and white
+cursor, and "SlowSubrectDepthCopy" (`*7?00*`, aimed at the Radeon 7000 to 9200)
+would also catch a Radeon RX 7600 to 7900, setting
+`noPartialBackingStoreCopies true`, `dirtyRectMergeFrames 8` and the black and
+white cursor.
+
 ### The rules object
 
 The app keeps the rules in one object, GZCOM class `0x0A1D8285` (interface
