@@ -83,25 +83,45 @@ text:
 **WinProc** (virtual table `0xAB55F8`, 0x20 bytes, constructor `0x791360`). Slot
 3 (`0x792F50`) is DoWinProcMessage: for a command (type 3) of `0x287259F6` from
 one of the IDs above it calls the click handler `0x791D70`. Slot 5 (`0x791490`)
-builds the window: `CreateWindowFromScript` for the script above (clsid
-`0x2A57CB82`), sizes it to the main window, sets itself as the WinProc, fills
-the controls from the preferences (`0x78FFC0`) and wires each control. The
-WinProc keeps the window at +4.
+builds the window: `CreateWindowFromScript` for the script above (root ID
+`0x2A57CB82`), sizes it to its parent, sets itself as the WinProc
+(`cIGZWinGen::SetWinProc`), fills the controls from the preferences
+(`0x78FFC0`) and points every control's notifications at the root
+(`cIGZWin::SetNotificationTarget`, slot 86). The WinProc keeps the window at +4.
 
 **Opening it.** Two command handlers build the WinProc, call slot 5 with 0, run
-it modal with `0x7913A0` and release it: the city view's (`0x7AFBD5`, command
-`0x098F4F6C`) and `0x7F2C7A` in `0x7F1C10` (probably the region view's,
-*unverified*). `0x7913A0` does nothing when +4 is empty, so replacing slot 5
-alone takes over both.
+it modal with `0x7913A0` and release it: `0x7AFBD5` (command `0x098F4F6C`) and
+`0x7F2C7A` in `0x7F1C10`. One serves the region view, where the plugin's window
+was tried; the other is presumably the city view's (*unverified* which is which,
+and the city view is not tried yet). `0x7913A0` does nothing when +4 is empty, so
+replacing slot 5 alone takes over both.
 
-**UI script service** (`0xFA3562FA`, virtual table `0xAD5158`).
-`CreateWindowFromScript` (`0x94B210`) first tries a variant of the key for the
-current screen size (instance `0x%.4u%.4u` from the main window's width and
-height), then runs `ExecuteScriptResource` (slot 7) and has the resulting
-control set build the windows into the parent (its slot 5). `ExecuteScriptString`
-(slot 5, `0x94BA22`) returns the same kind of control set from text, so a window
-can most likely be built from a script the plugin carries itself, with no .dat
-file (*unverified*).
+**Running it modal** (`0x7913A0`). The game pauses two services around the loop
+through the cdecl helper `0x5F91C0(isPausing, a, b, c, d)` with 0, 0, 1, 1
+(services `0x46956659` and `0x66`), saves the window manager's focus, restores
+the window's dragged position through the app's location saver
+(`cISLWinLocationSaver`, +0x28) and gives the window focus, then calls
+`cIGZWinMgr::DoModalWin`. Closing (`0x78FF40`) posts `DialogEnd` (15) with the
+window and result 1 when the window is modal, then `DestroyWindow`; the location
+saver (+0x18) remembers the position. Alt+F4 also ends the loop cleanly.
+
+**UI script service** (service `0x5A356E15`, interface `0xFA3562FA`, virtual
+table `0xAD5158`). `CreateWindowFromScript` (`0x94B210`) first tries a variant of
+the key for the current screen size (instance `0x%.4u%.4u` from the main
+window's width and height), sets the parent on the service's second interface,
+runs `ExecuteScriptResource` (slot 7) and finds the root by ID in the resulting
+control set (its slot 5). `ExecuteScriptString` (slot 5, `0x94BA22`) is the same
+function with the interpreter reading text instead of a resource, so the plugin
+replaces slot 7 to run its own instances from text and builds its windows with
+the service's own `CreateWindowFromScript`. Verified in game 2026-11-22: a
+window from a script in the DLL, with LF line endings, draws with the game's art.
+
+**Lessons from the first window.** A control sends its clicks to its
+notification target, which is not the root by default; left alone, a button
+tells its panel and the click is lost. A `GZWinBtn` placed straight on a
+`GZWinGen` needs `winflag_pbuff=yes` and `winflag_alphablend=yes`, as 74 of the 81
+stock buttons placed that way have; without them the image's magenta colour key
+shows, with a black strip along the lower and right edges.
 
 ## Where the values come from
 

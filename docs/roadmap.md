@@ -44,9 +44,10 @@ What the game does today, and the addresses behind it, is in
 - [x] Find the Graphic Options window: its UI resource, its WinProc and how the
       toolbar button opens it (script `0x8A7E052F`, WinProc slot 5 `0x791490`
       builds it for both openers)
-- [ ] Open the plugin's own window in its place by replacing that one slot, with
-      its script carried in the DLL (`ExecuteScriptString`) if the UI script
-      service builds windows from text, else in a .dat beside the DLL
+- [x] Open the plugin's own window in its place by replacing that one slot, with
+      its script carried in the DLL (2026-11-22: a placeholder window with a Close
+      button, verified in the region view)
+- [ ] Try the window from the city view's toolbar too
 - [ ] Sliders for Visual Effects, # of Cars/Sims, Shadows, Building Draw Speed,
       Texture Quality and City Detail, in ten steps from Low to High. Low sits
       at step 0, Medium at 5 and High at 10, each with its exact values from
