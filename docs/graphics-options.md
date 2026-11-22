@@ -39,16 +39,69 @@ Accept and Cancel.
 ## Controls the UI toolkit has
 
 The Mac build's debug symbols (sc4-ghidra-symbols, `SimCity4.gdt`) name these
-GZWin controls, so a new menu can be built from the game's own parts:
+GZWin controls, and the game's own UI scripts (270 of them, type `0x00000000`,
+group `0x96A006B0` in `SimCity_1.dat`) use them, so a new menu can be built from
+the game's own parts:
 
-| Control | Classes | Seen in game |
-|---|---|---|
-| Dropdown | `cIGZWinCombo`, `cGZWinCombo` (`InsertString`, `SetSelection`, `GetSelection`, `RemoveAllStrings`) | Not yet located in a stock menu |
-| Slider | `cIGZWinSlider`, `cGZWinCtrlMgr::CreateSlider` | Audio Options volume |
-| List box | `cIGZWinListBox`, `cGZWinListBox` | Audio Options playlist |
+| Control | Script class | Count in stock scripts | Example |
+|---|---|---|---|
+| Dropdown | `GZWinCombo` (`cIGZWinCombo`) | 4 | My Sim's star sign (`0x0A243D80`), with `listelement` entries and `initselection` |
+| Slider | `GZWinSlider` (`cIGZWinSlider`) | 20 | Audio Options volume (`0xCA53F06E`): `minmaxvalue=(0,1024)`, `direction=horizontal`, thumb `{46a006b0,46a006a7}` |
+| Grid | `GZWinGrid` | 23 | Audio Options playlist |
+| Checkbox, radio button | `GZWinBtn style=radiocheck` | 251 | Every row of Graphic Options |
 
-The same archive names `cSC4AudioPreferencesWinProc`, so each options window is
-probably driven by a WinProc class. The graphics one has no symbol there yet.
+A slider with `minmaxvalue=(0,10)` gives the eleven steps the plan needs. The
+newer gzcom-dll headers (in `reference-repositories`) declare `cIGZWinCombo`
+(selection changed is command `0xE8711255`), `cIGZWinSlider`, `cIGZWinProc`,
+`cRZBaseWinProc` and `cIGZUIScriptService`.
+
+## The Graphic Options window
+
+**Script** `0x8A7E052F` (type `0x00000000`, group `0x96A006B0`, in
+`SimCity_1.dat`). Its root `0x2A57CB82` is a backdrop sized to the main window,
+holding the hidden notice `0x2A57CB83` ("Resolution, UI translucency, color
+quality and rendering mode changes will not take effect until the next time you
+start the game.", with its own Accept `0xEA57DA6F`) and the panel `0x2A57CB84`
+(495 by 435). Every row is radio buttons (`GZWinBtn style=radiocheck`) beside
+text:
+
+| Row | Control IDs |
+|---|---|
+| Visual Effects, Low to High | `0x6A57DA49`, `0x6A57DA4A`, `0x6A57DA4B` |
+| # of Cars/Sims | `0x6A57DA4C`, `0x6A57DA4D`, `0x6A57DA4E` |
+| Shadows | `0x6A57DA4F`, `0x6A57DA50`, `0x6A57DA51` |
+| Building Draw Speed | `0xAB81DED5`, `0xAB81DED6`, `0xAB81DED7` |
+| Texture Quality | `0x0B85CF92`, `0x2B85CF9F`, `0x2B85CFAA` |
+| City Detail | `0x2AB6C373`, `0x2AB6C374`, `0x2AB6C375` |
+| Clouds/Fog, Waves, UI Translucency | `0x6A57DA54`, `0x6A57DA55`, `0x6A57DA56` |
+| Color Cursor, Variable Speed Automata | `0x6A57DA60`, `0x0A8B7E00` |
+| Color Quality 16-bit, 32-bit | `0x2AB6C376`, `0x2AB6C377` |
+| Resolution 800x600 to 1600x1200 | `0x6A57DA5A` to `0x6A57DA5D` |
+| Renderer Hardware, Software | `0x6A57DA57`, `0x6A57DA58` |
+| Accept, Cancel, Default Settings | `0xEA57DA59`, `0x6A57DA48`, `0xEA5E99D9` |
+
+**WinProc** (virtual table `0xAB55F8`, 0x20 bytes, constructor `0x791360`). Slot
+3 (`0x792F50`) is DoWinProcMessage: for a command (type 3) of `0x287259F6` from
+one of the IDs above it calls the click handler `0x791D70`. Slot 5 (`0x791490`)
+builds the window: `CreateWindowFromScript` for the script above (clsid
+`0x2A57CB82`), sizes it to the main window, sets itself as the WinProc, fills
+the controls from the preferences (`0x78FFC0`) and wires each control. The
+WinProc keeps the window at +4.
+
+**Opening it.** Two command handlers build the WinProc, call slot 5 with 0, run
+it modal with `0x7913A0` and release it: the city view's (`0x7AFBD5`, command
+`0x098F4F6C`) and `0x7F2C7A` in `0x7F1C10` (probably the region view's,
+*unverified*). `0x7913A0` does nothing when +4 is empty, so replacing slot 5
+alone takes over both.
+
+**UI script service** (`0xFA3562FA`, virtual table `0xAD5158`).
+`CreateWindowFromScript` (`0x94B210`) first tries a variant of the key for the
+current screen size (instance `0x%.4u%.4u` from the main window's width and
+height), then runs `ExecuteScriptResource` (slot 7) and has the resulting
+control set build the windows into the parent (its slot 5). `ExecuteScriptString`
+(slot 5, `0x94BA22`) returns the same kind of control set from text, so a window
+can most likely be built from a script the plugin carries itself, with no .dat
+file (*unverified*).
 
 ## Where the values come from
 
