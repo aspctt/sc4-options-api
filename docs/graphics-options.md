@@ -162,6 +162,7 @@ High everywhere, `useSecondStage true`, `texBindMaxFree 8`,
 which is a good starting point for the plugin's defaults. It also sets
 `useVertexBuffers false`, which no stock rule touches (the game's default is
 true; scvk declines the vertex buffer extension, so it changes nothing there).
+The plugin keeps the game's default, as a stock install has it.
 
 It keeps every option group as stock and drops every card rule, so it no longer
 includes Video Cards.sgr. The edits in its Video Cards.sgr (a dgVoodoo entry, a
