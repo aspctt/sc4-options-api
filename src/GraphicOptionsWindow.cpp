@@ -22,24 +22,112 @@
 #include "GraphicOptionsWindow.h"
 #include "GamePatch.h"
 #include "Logger.h"
+#include "OptionGroups.h"
+#include "OptionSteps.h"
 #include "SC4Version.h"
 #include "UIScripts.h"
 
 #include <cGZMessage.h>
 #include <cIGZApp.h>
+#include <cIGZCOM.h>
 #include <cIGZFrameWork.h>
+#include <cIGZMessage2Standard.h>
+#include <cIGZMessageServer2.h>
 #include <cIGZWin.h>
+#include <cIGZWinBtn.h>
 #include <cIGZWinGen.h>
 #include <cIGZWinMgr.h>
+#include <cIGZWinSlider.h>
 #include <cISC4App.h>
 #include <cRZAutoRefCount.h>
 #include <cRZBaseWinProc.h>
 #include <cRZCOMDllDirector.h>
+#include <SC4Preferences.h>
 
 #include <stdint.h>
 
 namespace optionsapi
 {
+	//// Types
+
+	namespace
+	{
+		/** A control in the window and the option group it sets. */
+		struct OptionControl
+		{
+			uint32_t controlId;
+			uint32_t group;
+		};
+
+		// The game's pause helper (0x5F91C0), a plain cdecl function: whether to pause or
+		// resume, then which of four services to cover
+		using PauseForDialogFunction = void (__cdecl*)(bool isPausing, bool first, bool second, bool third, bool fourth);
+
+		/**
+		 * The window procedure of the plugin's Graphic Options window, and the window and
+		 * the choices in it while it is open.
+		 *
+		 * The choices are a copy of the video preferences and the sliders' steps, kept apart
+		 * from the game's until Accept, so Cancel only has to close the window. There is
+		 * only ever one, kept for the life of the process, so the base class's reference
+		 * count, which never deletes, suits it.
+		 */
+		class cGraphicOptionsWinProc final : public cRZBaseWinProc
+		{
+		public:
+			//// Public API
+
+			/** Builds the window and runs it until it is closed. Does nothing while it is open. */
+			void Run(void);
+
+			bool DoWinProcMessage(cIGZWin* window, cGZMessage& message) override;
+
+		private:
+			//// Private Functions
+
+			/** Has a control report to the window procedure, through the root window. */
+			void TakeMessages(uint32_t controlId);
+
+			/** Sets every control from the choices. */
+			void ShowChoices(void);
+
+			/** Flips a checkbox's choice. */
+			void ToggleCheckbox(OptionControl const& checkbox);
+
+			/** Takes a slider's new step from the slider, and the stock level nearest it. */
+			void MoveSlider(OptionControl const& slider);
+
+			/** Puts every choice back to the plugin's defaults, without applying them yet. */
+			void ChooseDefaults(void);
+
+			/** Applies the choices, or first says which of them wait for the next start. */
+			void Accept(void);
+
+			/** Saves and applies the choices, then closes the window. */
+			void ApplyAndClose(void);
+
+			/** Ends the modal loop, once. Run takes the window down after the loop returns. */
+			void Close(void);
+
+			//// State
+
+			/** The open window, held with a reference while it runs, or null. */
+			cIGZWin* window = nullptr;
+
+			/** Whether Accept or Cancel already asked the modal loop to end. */
+			bool wasCloseRequested = false;
+
+			/** The app, which owns the preferences, held while the window is open. */
+			cRZAutoRefCount<cISC4App> application;
+
+			/** The video preferences as the window shows them, applied by Accept. */
+			SC4VideoPreferences chosenPreferences{};
+
+			/** Each slider's step, indexed by group like the preferences' levels. */
+			uint32_t chosenSteps[OPTION_GROUP_COUNT] = {};
+		};
+	}
+
 	//// Constants
 
 	namespace
@@ -58,83 +146,133 @@ namespace optionsapi
 		constexpr uintptr_t GAME_PAUSE_FOR_DIALOG = 0x005F91C0;
 
 		// The window's script and windows. The IDs were drawn at random, so that no stock
-		// window or other plugin uses them.
+		// window or other plugin uses them. 0x7D3E5A12 was the test window's Close button.
 		constexpr uint32_t SCRIPT_INSTANCE = 0x7D3E5A00;
 		constexpr uint32_t ROOT_ID = 0x7D3E5A10;
 		constexpr uint32_t PANEL_ID = 0x7D3E5A11;
-		constexpr uint32_t CLOSE_BUTTON_ID = 0x7D3E5A12;
+		constexpr uint32_t NOTICE_ID = 0x7D3E5A13;
+		constexpr uint32_t NOTICE_ACCEPT_BUTTON_ID = 0x7D3E5A14;
+		constexpr uint32_t ACCEPT_BUTTON_ID = 0x7D3E5A20;
+		constexpr uint32_t CANCEL_BUTTON_ID = 0x7D3E5A21;
+		constexpr uint32_t DEFAULT_SETTINGS_BUTTON_ID = 0x7D3E5A22;
 
-		// The controls that report to the window procedure
-		constexpr uint32_t CONTROL_IDS[] = { CLOSE_BUTTON_ID };
+		// The sliders, top to bottom in the stock rows' order
+		constexpr OptionControl SLIDERS[] = {
+			{ 0x7D3E5A30, OPTION_GROUP_VISUAL_EFFECTS },
+			{ 0x7D3E5A31, OPTION_GROUP_CARS_SIMS },
+			{ 0x7D3E5A32, OPTION_GROUP_SHADOWS },
+			{ 0x7D3E5A33, OPTION_GROUP_BUILDING_LOADER_SPEED },
+			{ 0x7D3E5A34, OPTION_GROUP_TEXTURE_QUALITY },
+			{ 0x7D3E5A35, OPTION_GROUP_CITY_DETAIL },
+		};
+
+		// The checkboxes, top to bottom
+		constexpr OptionControl CHECKBOXES[] = {
+			{ 0x7D3E5A40, OPTION_GROUP_CLOUDS_FOG },
+			{ 0x7D3E5A41, OPTION_GROUP_WAVES },
+			{ 0x7D3E5A42, OPTION_GROUP_TRANSLUCENCY },
+			{ 0x7D3E5A43, OPTION_GROUP_CURSOR },
+			{ 0x7D3E5A44, OPTION_GROUP_VARIABLE_SPEED_AUTOMATA },
+		};
+
+		// The buttons that report to the window procedure, besides the checkboxes
+		constexpr uint32_t BUTTON_IDS[] = { ACCEPT_BUTTON_ID, CANCEL_BUTTON_ID, DEFAULT_SETTINGS_BUTTON_ID, NOTICE_ACCEPT_BUTTON_ID };
+
+		// The windows centred on the backdrop
+		constexpr uint32_t CENTRED_WINDOW_IDS[] = { PANEL_ID, NOTICE_ID };
 
 		// A command message's first value when a button was clicked, with the button's ID
 		// as the second (0x792F50)
 		constexpr uint32_t BUTTON_CLICKED = 0x287259F6;
 
+		// A command message's first value when a slider moved, with the slider's ID as the
+		// second and its new value as the third, as the Audio Options window reads them
+		// (0x4F4280)
+		constexpr uint32_t SLIDER_MOVED = 0x887113A3;
+
 		// The result the window ends its modal loop with, as the stock window does
 		constexpr uint32_t DIALOG_RESULT = 1;
 
+		// The game's message server, as GetSystemService takes it (0x4496A5)
+		constexpr uint32_t MESSAGE_SERVER_SERVICE_ID = 0x04FA845B;
+		constexpr uint32_t MESSAGE_SERVER_INTERFACE = 0x652294C7;
+
+		// What the stock window posts once it applied the preferences (0x792CE8), and the
+		// Audio Options window once it applied its own. Its listeners refresh what the
+		// preferences change, the clouds among them (0x7B0B6D).
+		constexpr uint32_t PREFERENCES_CHANGED_MESSAGE = 0x231BBF91;
+
 		// The window, in the game's UI script language. The root is a backdrop that the
 		// window grows to the screen's size, so clicks outside the panel stay in the dialog
-		// as with the stock one; the art is the game's own, named by its image keys.
+		// as with the stock one; the art is the game's own, named by its image keys. The
+		// notice beside the panel stays hidden until Accept needs it.
 		//
-		// A button on a GZWinGen draws into a buffer of its own with alpha blending, as 74 of
-		// the 81 stock buttons placed that way do. Without either, the button image's
-		// magenta colour key showed, with a black strip along its lower and right edges.
-		constexpr char SCRIPT_TEXT[] = R"(# SC4 Options API: Graphic Options
+		// Three literals, because MSVC takes no single string literal over 16 KB (C2026).
+		// Controls in the boxes draw into their box's buffer, as the stock window's do; a
+		// control placed straight on a GZWinGen would need a buffer of its own.
+		constexpr char SCRIPT_TEXT[] =
+			R"script(# SC4 Options API: Graphic Options
 <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a10 area=(0,0,800,600) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=no winflag_sizeable=yes winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no blttype=tiled userdata=0 moveable=no sizeable=no defaultkeys=yes titlebar=no fill=no outline=no paint=yes sidebar=no gutters=(0,0) >
 <CHILDREN>
-   <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a11 area=(0,0,495,260) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=yes winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161ee} blttype=edge userdata=0 moveable=yes sizeable=no defaultkeys=no titlebar=no fill=yes outline=no paint=yes sidebar=no gutters=(247,201) >
+   <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a11 area=(0,0,495,356) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=yes winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161ee} blttype=edge userdata=0 moveable=yes sizeable=no defaultkeys=no titlebar=no fill=yes outline=no paint=yes sidebar=no gutters=(247,201) >
    <CHILDREN>
       <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(12,7,474,33) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes image={1abe787d,144161e4} imagerect=(12,12,78,78) notify=no transparentbkg=no edgeimage=yes >
       <CHILDREN>
          <LEGACY clsid=GZWinText iid=IGZWinText area=(0,0,462,27) fillcolor=(0,0,0) caption="Graphic Options" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenHeader align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
       </CHILDREN>
-      <LEGACY clsid=GZWinText iid=IGZWinText area=(24,52,471,190) fillcolor=(0,0,0) caption="SC4 Options API is replacing this window. The new graphic options, with sliders for the quality settings, every resolution your display supports and a choice of renderer, will appear here." winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=yes opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
-      <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a12 area=(168,212,326,242) fillcolor=(204,204,204) caption="Close" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=no winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
+      <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(15,37,479,312) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,144161ee} imagerect=(22,35,180,180) notify=no transparentbkg=no edgeimage=yes >
+      <CHILDREN>
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(150,0,250,21) fillcolor=(0,0,0) caption="Low" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(252,0,352,21) fillcolor=(0,0,0) caption="Medium" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=centertop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(354,0,454,21) fillcolor=(0,0,0) caption="High" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=righttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(4,20,148,41) fillcolor=(0,0,0) caption="Visual Effects" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a30 area=(150,21,454,39) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,10) direction=horizontal image={46a006b0,46a006a7} initvalue=10 >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(4,42,148,63) fillcolor=(0,0,0) caption="# of Cars/Sims" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a31 area=(150,43,454,61) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,10) direction=horizontal image={46a006b0,46a006a7} initvalue=10 >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(4,64,148,85) fillcolor=(0,0,0) caption="Shadows" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a32 area=(150,65,454,83) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,10) direction=horizontal image={46a006b0,46a006a7} initvalue=10 >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(4,86,148,107) fillcolor=(0,0,0) caption="Building Draw Speed" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a33 area=(150,87,454,105) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,2) direction=horizontal image={46a006b0,46a006a7} initvalue=2 >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(4,108,148,129) fillcolor=(0,0,0) caption="Texture Quality" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a34 area=(150,109,454,127) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,2) direction=horizontal image={46a006b0,46a006a7} initvalue=2 >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(4,130,148,151) fillcolor=(0,0,0) caption="City Detail" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a35 area=(150,131,454,149) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,10) direction=horizontal image={46a006b0,46a006a7} initvalue=10 >
+)script"
+			R"script(         <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,157,457,158) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a40 area=(8,167,24,183) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,165,253,186) fillcolor=(0,0,0) caption="Clouds/Fog" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a41 area=(8,187,24,203) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,185,253,206) fillcolor=(0,0,0) caption="Waves" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a42 area=(8,207,24,223) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,205,253,226) fillcolor=(0,0,0) caption="UI Translucency" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a43 area=(8,227,24,243) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,225,253,246) fillcolor=(0,0,0) caption="Color Cursor" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a44 area=(8,247,24,263) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,245,253,266) fillcolor=(0,0,0) caption="Variable Speed Automata" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+      </CHILDREN>
+      <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,318,487,348) fillcolor=(156,178,194) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) style=nofill >
+      <CHILDREN>
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a20 area=(0,0,158,30) fillcolor=(204,204,204) caption="Accept" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a21 area=(160,0,318,30) fillcolor=(204,204,204) caption="Cancel" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a22 area=(320,0,478,30) fillcolor=(204,204,204) caption="Default Settings" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
+      </CHILDREN>
+   </CHILDREN>
+)script"
+			R"script(   <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a13 area=(0,0,300,128) fillcolor=(204,204,204) winflag_visible=no winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=yes winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,14416240} blttype=edge userdata=0 moveable=yes sizeable=no defaultkeys=no titlebar=no fill=yes outline=no paint=yes sidebar=no gutters=(64,64) >
+   <CHILDREN>
+      <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(17,12,283,86) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes image={1abe787d,14416240} imagerect=(12,32,180,180) notify=no transparentbkg=no edgeimage=yes >
+      <CHILDREN>
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(0,0,266,74) fillcolor=(0,0,0) caption="UI translucency changes take effect the next time you start the game." winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=yes opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+      </CHILDREN>
+      <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(141,90,291,120) fillcolor=(156,178,194) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) style=nofill >
+      <CHILDREN>
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a14 area=(0,0,150,30) fillcolor=(204,204,204) caption="Accept" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
+      </CHILDREN>
    </CHILDREN>
 </CHILDREN>
-)";
+)script";
 
 		constexpr UIScript SCRIPT = { SCRIPT_INSTANCE, SCRIPT_TEXT };
-	}
-
-	//// Types
-
-	namespace
-	{
-		// The game's pause helper (0x5F91C0), a plain cdecl function: whether to pause or
-		// resume, then which of four services to cover
-		using PauseForDialogFunction = void (__cdecl*)(bool isPausing, bool first, bool second, bool third, bool fourth);
-
-		/**
-		 * The window procedure of the plugin's Graphic Options window, and the window while
-		 * it is open.
-		 *
-		 * There is only ever one, kept for the life of the process, so the base class's
-		 * reference count, which never deletes, suits it.
-		 */
-		class cGraphicOptionsWinProc final : public cRZBaseWinProc
-		{
-		public:
-			//// Public API
-
-			/** Builds the window and runs it until it is closed. Does nothing while it is open. */
-			void Run(void);
-
-			bool DoWinProcMessage(cIGZWin* window, cGZMessage& message) override;
-
-		private:
-			//// Private Functions
-
-			/** Ends the modal loop and takes the window down, as the stock window does (0x78FF40). */
-			void Close(void);
-
-			//// State
-
-			/** The open window, held with a reference while it runs, or null. */
-			cIGZWin* window = nullptr;
-		};
 	}
 
 	//// State
@@ -163,17 +301,129 @@ namespace optionsapi
 			gameFunction(isPausing, false, false, true, true);
 		}
 
-		/** The app's main window, or null when the game is not up yet. */
-		cIGZWin* MainWindow(void)
+		/**
+		 * A group's level in the video preferences. Each menu row has its own field, some a
+		 * byte and some four, so the groups are spelt out rather than looked up.
+		 */
+		uint32_t PreferenceLevel(SC4VideoPreferences const& preferences, uint32_t group)
 		{
-			cIGZApp* const application = RZGetFrameWork()->Application();
-			cRZAutoRefCount<cISC4App> sc4Application;
-			if (application == nullptr || !application->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()))
+			switch (group)
 			{
-				return nullptr;
+			case OPTION_GROUP_VISUAL_EFFECTS:
+				return preferences.visualEffects;
+
+			case OPTION_GROUP_CARS_SIMS:
+				return preferences.carsAnsSims;
+
+			case OPTION_GROUP_SHADOWS:
+				return preferences.shadows;
+
+			case OPTION_GROUP_TEXTURE_QUALITY:
+				return preferences.textureQuality;
+
+			case OPTION_GROUP_CLOUDS_FOG:
+				return preferences.bAtmosphericEffects;
+
+			case OPTION_GROUP_WAVES:
+				return preferences.bWaterEffects;
+
+			case OPTION_GROUP_CURSOR:
+				return preferences.cursorType;
+
+			case OPTION_GROUP_TRANSLUCENCY:
+				return preferences.bTranslucency;
+
+			case OPTION_GROUP_CITY_DETAIL:
+				return preferences.cityDetail;
+
+			case OPTION_GROUP_VARIABLE_SPEED_AUTOMATA:
+				return preferences.variableSpeedAutomata;
+
+			case OPTION_GROUP_BUILDING_LOADER_SPEED:
+				return preferences.buildingLoaderSpeedGroup;
+
+			default:
+				return 0;
+			}
+		}
+
+		/** Sets a group's level in the video preferences, for the groups the window shows. */
+		void SetPreferenceLevel(SC4VideoPreferences& preferences, uint32_t group, uint32_t level)
+		{
+			// Every level is 0 to 3, which the byte fields hold
+			uint8_t const levelByte = static_cast<uint8_t>(level);
+
+			switch (group)
+			{
+			case OPTION_GROUP_VISUAL_EFFECTS:
+				preferences.visualEffects = levelByte;
+				break;
+
+			case OPTION_GROUP_CARS_SIMS:
+				preferences.carsAnsSims = levelByte;
+				break;
+
+			case OPTION_GROUP_SHADOWS:
+				preferences.shadows = levelByte;
+				break;
+
+			case OPTION_GROUP_TEXTURE_QUALITY:
+				preferences.textureQuality = levelByte;
+				break;
+
+			case OPTION_GROUP_CLOUDS_FOG:
+				preferences.bAtmosphericEffects = levelByte;
+				break;
+
+			case OPTION_GROUP_WAVES:
+				preferences.bWaterEffects = levelByte;
+				break;
+
+			case OPTION_GROUP_CURSOR:
+				preferences.cursorType = levelByte;
+				break;
+
+			case OPTION_GROUP_TRANSLUCENCY:
+				preferences.bTranslucency = levelByte;
+				break;
+
+			case OPTION_GROUP_CITY_DETAIL:
+				preferences.cityDetail = levelByte;
+				break;
+
+			case OPTION_GROUP_VARIABLE_SPEED_AUTOMATA:
+				preferences.variableSpeedAutomata = level;
+				break;
+
+			case OPTION_GROUP_BUILDING_LOADER_SPEED:
+				preferences.buildingLoaderSpeedGroup = level;
+				break;
+
+			default:
+				break;
+			}
+		}
+
+		/** Tells the game's listeners that the preferences changed, as the stock window does. */
+		void PostPreferencesChanged(void)
+		{
+			cRZAutoRefCount<cIGZMessageServer2> messageServer;
+			if (!RZGetFrameWork()->GetSystemService(MESSAGE_SERVER_SERVICE_ID, MESSAGE_SERVER_INTERFACE, messageServer.AsPPVoid()))
+			{
+				LogWarn("The game has no message server, so it was not told the preferences changed.");
+				return;
 			}
 
-			return sc4Application->GetMainWindow();
+			// The game's own message class, which the stock window builds directly (0x9134D6)
+			cRZAutoRefCount<cIGZMessage2Standard> message;
+			if (!GZCOM()->GetClassObject(GZCLSID_cRZMessage2Standard, GZIID_cIGZMessage2Standard, message.AsPPVoid()))
+			{
+				LogWarn("The game could not make a message, so it was not told the preferences changed.");
+				return;
+			}
+
+			message->SetType(PREFERENCES_CHANGED_MESSAGE);
+			messageServer->MessagePost(message, false);
 		}
 
 		/**
@@ -201,11 +451,21 @@ namespace optionsapi
 			return;
 		}
 
-		cIGZWin* const mainWindow = MainWindow();
-		cIGZWinMgr* const manager = (mainWindow != nullptr) ? mainWindow->GetWindowManager() : nullptr;
-		if (manager == nullptr)
+		// Find the app, its preferences and its windows
+		cIGZApp* const gzApplication = RZGetFrameWork()->Application();
+		cRZAutoRefCount<cISC4App> sc4Application;
+		if (gzApplication == nullptr || !gzApplication->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()))
 		{
-			LogWarn("The game has no window manager yet, so the Graphic Options window was not opened.");
+			LogWarn("The game's app is not up yet, so the Graphic Options window was not opened.");
+			return;
+		}
+
+		SC4Preferences* const preferences = sc4Application->GetPreferences();
+		cIGZWin* const mainWindow = sc4Application->GetMainWindow();
+		cIGZWinMgr* const manager = (mainWindow != nullptr) ? mainWindow->GetWindowManager() : nullptr;
+		if (preferences == nullptr || manager == nullptr)
+		{
+			LogWarn("The game has no preferences or window manager yet, so the Graphic Options window was not opened.");
 			return;
 		}
 
@@ -215,40 +475,62 @@ namespace optionsapi
 			return;
 		}
 
+		application = sc4Application;
+		wasCloseRequested = false;
+
+		// Start from the saved choices
+		chosenPreferences = preferences->videoPreferences;
+		for (OptionControl const& slider : SLIDERS)
+		{
+			chosenSteps[slider.group] = GetOptionStep(slider.group, PreferenceLevel(chosenPreferences, slider.group));
+		}
+
 		// Take its messages
-		//
-		// A control reports to its notification target, which is not the root by default: a
-		// button left alone tells its panel, which has no window procedure, and the click is
-		// lost. The stock window points each of its controls at the root (0x791490).
 		cRZAutoRefCount<cIGZWinGen> windowGeneric;
 		if (window->QueryInterface(GZIID_cIGZWinGen, windowGeneric.AsPPVoid()))
 		{
 			windowGeneric->SetWinProc(this);
 		}
 
-		for (uint32_t const controlId : CONTROL_IDS)
+		for (uint32_t const buttonId : BUTTON_IDS)
 		{
-			cIGZWin* const control = window->GetChildWindowFromIDRecursive(controlId);
-			if (control != nullptr)
+			TakeMessages(buttonId);
+		}
+
+		for (OptionControl const& checkbox : CHECKBOXES)
+		{
+			TakeMessages(checkbox.controlId);
+		}
+
+		// The sliders also take their range from the steps, so the script's own range
+		// cannot drift from the plugin's tables
+		for (OptionControl const& slider : SLIDERS)
+		{
+			TakeMessages(slider.controlId);
+
+			cRZAutoRefCount<cIGZWinSlider> sliderControl;
+			if (window->GetChildAsRecursive(slider.controlId, GZIID_cIGZWinSlider, sliderControl.AsPPVoid()))
 			{
-				control->SetNotificationTarget(window);
-			}
-			else
-			{
-				LogWarn("The Graphic Options window has no control 0x%08X.", controlId);
+				sliderControl->SetMinimumValue(0);
+				sliderControl->SetMaximumValue(static_cast<int32_t>(OptionGroupStepCount(slider.group)) - 1);
 			}
 		}
 
+		ShowChoices();
+
 		// Cover the screen with the backdrop, as the stock window does with its parent's size
-		// (0x791490), and centre the panel on it
+		// (0x791490), and centre the panel and the notice on it
 		cIGZWin* const parent = window->GetParentWin();
 		cIGZWin* const screen = (parent != nullptr) ? parent : mainWindow;
 		window->SetSize(screen->GetW(), screen->GetH());
 
-		cIGZWin* const panel = window->GetChildWindowFromID(PANEL_ID);
-		if (panel != nullptr)
+		for (uint32_t const childId : CENTRED_WINDOW_IDS)
 		{
-			panel->GZWinMoveTo((window->GetW() - panel->GetW()) / 2, (window->GetH() - panel->GetH()) / 2);
+			cIGZWin* const child = window->GetChildWindowFromID(childId);
+			if (child != nullptr)
+			{
+				child->GZWinMoveTo((window->GetW() - child->GetW()) / 2, (window->GetH() - child->GetH()) / 2);
+			}
 		}
 
 		// Run it modal as the game runs its own dialogs (0x7913A0): paused, with the focus,
@@ -259,6 +541,24 @@ namespace optionsapi
 
 		LogInfo("Opened the Graphic Options window.");
 		manager->DoModalWin(window);
+
+		// Take the window down whatever ended the loop
+		//
+		// Accept and Cancel only end the loop, and the window goes here, outside its own
+		// click: the manager puts off destroying a window while it is busy (0x9DC4AC). A
+		// loop that ended some other way once left the window on screen with nothing behind
+		// its buttons, and Accept on it crashed the game. The stock run also closes once
+		// more after its loop (0x791462).
+		if (!wasCloseRequested)
+		{
+			LogInfo("The Graphic Options window's loop ended without Accept or Cancel.");
+		}
+
+		if (manager->IsWindowValid(window))
+		{
+			manager->DestroyWindow(window);
+		}
+
 		LogInfo("Closed the Graphic Options window.");
 
 		if (previousFocus != nullptr && manager->IsWindowValid(previousFocus))
@@ -270,30 +570,237 @@ namespace optionsapi
 
 		window->Release();
 		window = nullptr;
+		application = nullptr;
 	}
 
 	bool cGraphicOptionsWinProc::DoWinProcMessage(cIGZWin* /* messageWindow */, cGZMessage& message)
 	{
-		bool const isButtonClick = message.dwMessageType == cIGZWin::tWinProcMessageTypes::Command && message.dwData1 == BUTTON_CLICKED;
-		if (!isButtonClick)
+		// Nothing is open to act on once the window is gone, nor once it is closing: a click
+		// that slips in after Accept would apply everything twice
+		if (window == nullptr || wasCloseRequested || message.dwMessageType != cIGZWin::tWinProcMessageTypes::Command)
 		{
 			return false;
 		}
 
-		LogDebug("Graphic Options window: button 0x%08X clicked.", message.dwData2);
+		uint32_t const controlId = message.dwData2;
+		LogDebug("Graphic Options window: command 0x%08X from 0x%08X with 0x%08X.", message.dwData1, controlId, message.dwData3);
 
-		if (message.dwData2 == CLOSE_BUTTON_ID)
+		// A slider moved
+		if (message.dwData1 == SLIDER_MOVED)
 		{
-			Close();
-			return true;
+			for (OptionControl const& slider : SLIDERS)
+			{
+				if (slider.controlId == controlId)
+				{
+					MoveSlider(slider);
+					return true;
+				}
+			}
+
+			return false;
 		}
 
-		return false;
+		if (message.dwData1 != BUTTON_CLICKED)
+		{
+			return false;
+		}
+
+		// A checkbox was clicked
+		for (OptionControl const& checkbox : CHECKBOXES)
+		{
+			if (checkbox.controlId == controlId)
+			{
+				ToggleCheckbox(checkbox);
+				return true;
+			}
+		}
+
+		// A button was clicked
+		switch (controlId)
+		{
+		case ACCEPT_BUTTON_ID:
+			Accept();
+			return true;
+
+		case NOTICE_ACCEPT_BUTTON_ID:
+			ApplyAndClose();
+			return true;
+
+		case CANCEL_BUTTON_ID:
+			LogInfo("Graphic Options cancelled.");
+			Close();
+			return true;
+
+		case DEFAULT_SETTINGS_BUTTON_ID:
+			ChooseDefaults();
+			return true;
+
+		default:
+			return false;
+		}
+	}
+
+	void cGraphicOptionsWinProc::TakeMessages(uint32_t controlId)
+	{
+		// A control reports to its notification target, which is not the root by default: a
+		// button left alone tells its box, which has no window procedure, and the click is
+		// lost. The stock window points each of its controls at the root (0x791490).
+		cIGZWin* const control = window->GetChildWindowFromIDRecursive(controlId);
+		if (control == nullptr)
+		{
+			LogWarn("The Graphic Options window has no control 0x%08X.", controlId);
+			return;
+		}
+
+		control->SetNotificationTarget(window);
+	}
+
+	void cGraphicOptionsWinProc::ShowChoices(void)
+	{
+		for (OptionControl const& slider : SLIDERS)
+		{
+			cRZAutoRefCount<cIGZWinSlider> sliderControl;
+			if (window->GetChildAsRecursive(slider.controlId, GZIID_cIGZWinSlider, sliderControl.AsPPVoid()))
+			{
+				// Steps are a dozen at most, which an int32_t holds
+				sliderControl->SetValue(static_cast<int32_t>(chosenSteps[slider.group]));
+			}
+		}
+
+		// The stock window marks its checkboxes the same way (0x78FFC0). They are set up not
+		// to toggle themselves, so a click only changes the choice and this shows it.
+		for (OptionControl const& checkbox : CHECKBOXES)
+		{
+			cRZAutoRefCount<cIGZWinBtn> button;
+			if (!window->GetChildAsRecursive(checkbox.controlId, GZIID_cIGZWinBtn, button.AsPPVoid()))
+			{
+				continue;
+			}
+
+			if (PreferenceLevel(chosenPreferences, checkbox.group) == OPTION_LEVEL_ON)
+			{
+				button->ToggleOn();
+			}
+			else
+			{
+				button->ToggleOff();
+			}
+		}
+	}
+
+	void cGraphicOptionsWinProc::ToggleCheckbox(OptionControl const& checkbox)
+	{
+		bool const isOn = PreferenceLevel(chosenPreferences, checkbox.group) == OPTION_LEVEL_ON;
+		SetPreferenceLevel(chosenPreferences, checkbox.group, isOn ? OPTION_LEVEL_OFF : OPTION_LEVEL_ON);
+		ShowChoices();
+	}
+
+	void cGraphicOptionsWinProc::MoveSlider(OptionControl const& slider)
+	{
+		// Ask the slider, as the Audio Options window does (0x4F36C2): the message's third
+		// value is not the slider's value, and reading it put every slider back at 0
+		cRZAutoRefCount<cIGZWinSlider> sliderControl;
+		if (!window->GetChildAsRecursive(slider.controlId, GZIID_cIGZWinSlider, sliderControl.AsPPVoid()))
+		{
+			return;
+		}
+
+		// The slider keeps to its range, but the step is kept on the slider regardless
+		int32_t const value = sliderControl->GetValue();
+		uint32_t const lastStep = OptionGroupStepCount(slider.group) - 1;
+		uint32_t const step = (value <= 0) ? 0 : (static_cast<uint32_t>(value) > lastStep) ? lastStep : static_cast<uint32_t>(value);
+
+		chosenSteps[slider.group] = step;
+		SetPreferenceLevel(chosenPreferences, slider.group, OptionLevelFromStep(slider.group, step));
+	}
+
+	void cGraphicOptionsWinProc::ChooseDefaults(void)
+	{
+		// The plugin's defaults are what the game's own Default Settings gets from the rules
+		// through GetAutoVideoPreferences (0x792EAE); that would also reset the screen
+		// size, which this window does not show yet, so the levels are taken directly
+		for (OptionControl const& slider : SLIDERS)
+		{
+			uint32_t const level = DefaultOptionLevel(slider.group);
+			SetPreferenceLevel(chosenPreferences, slider.group, level);
+			chosenSteps[slider.group] = OptionStepFromLevel(slider.group, level);
+		}
+
+		for (OptionControl const& checkbox : CHECKBOXES)
+		{
+			SetPreferenceLevel(chosenPreferences, checkbox.group, DefaultOptionLevel(checkbox.group));
+		}
+
+		ShowChoices();
+	}
+
+	void cGraphicOptionsWinProc::Accept(void)
+	{
+		SC4Preferences* const preferences = application->GetPreferences();
+		if (preferences == nullptr)
+		{
+			Close();
+			return;
+		}
+
+		// UI translucency only changes at the next start, so say so first, as the stock
+		// window does for the choices of its own that wait (0x792C2A)
+		bool const isRestartNeeded = chosenPreferences.bTranslucency != preferences->videoPreferences.bTranslucency;
+		if (!isRestartNeeded)
+		{
+			ApplyAndClose();
+			return;
+		}
+
+		cIGZWin* const panel = window->GetChildWindowFromID(PANEL_ID);
+		cIGZWin* const notice = window->GetChildWindowFromID(NOTICE_ID);
+		if (panel == nullptr || notice == nullptr)
+		{
+			ApplyAndClose();
+			return;
+		}
+
+		panel->HideWindow();
+		notice->ShowWindow();
+	}
+
+	void cGraphicOptionsWinProc::ApplyAndClose(void)
+	{
+		SC4Preferences* const preferences = application->GetPreferences();
+		if (preferences == nullptr)
+		{
+			Close();
+			return;
+		}
+
+		// Keep the choices: the levels where the game saves them, the steps beside them
+		preferences->videoPreferences = chosenPreferences;
+		for (OptionControl const& slider : SLIDERS)
+		{
+			SetOptionStep(slider.group, chosenSteps[slider.group]);
+		}
+
+		if (!SaveOptionSteps())
+		{
+			LogWarn("The Graphic Options steps could not be saved, so the next start begins from their levels.");
+		}
+
+		application->SavePreferences();
+
+		// Apply them as the stock window does (0x792C9A): the game hands each saved level to
+		// the rules, which set the sliders' steps
+		application->ApplyVideoPreferences(preferences->videoPreferences);
+		PostPreferencesChanged();
+
+		LogInfo("Graphic Options accepted: visual effects %u, cars and Sims %u, shadows %u, building draw speed %u, texture quality %u, city detail %u.", chosenSteps[OPTION_GROUP_VISUAL_EFFECTS], chosenSteps[OPTION_GROUP_CARS_SIMS], chosenSteps[OPTION_GROUP_SHADOWS], chosenSteps[OPTION_GROUP_BUILDING_LOADER_SPEED], chosenSteps[OPTION_GROUP_TEXTURE_QUALITY], chosenSteps[OPTION_GROUP_CITY_DETAIL]);
+		LogInfo("Graphic Options switches: clouds and fog %u, waves %u, UI translucency %u, color cursor %u, variable speed automata %u.", PreferenceLevel(chosenPreferences, OPTION_GROUP_CLOUDS_FOG), PreferenceLevel(chosenPreferences, OPTION_GROUP_WAVES), PreferenceLevel(chosenPreferences, OPTION_GROUP_TRANSLUCENCY), PreferenceLevel(chosenPreferences, OPTION_GROUP_CURSOR), PreferenceLevel(chosenPreferences, OPTION_GROUP_VARIABLE_SPEED_AUTOMATA));
+
+		Close();
 	}
 
 	void cGraphicOptionsWinProc::Close(void)
 	{
-		if (window == nullptr)
+		if (window == nullptr || wasCloseRequested)
 		{
 			return;
 		}
@@ -304,15 +811,14 @@ namespace optionsapi
 			return;
 		}
 
-		// End the modal loop before the window goes, or the loop would run on without it.
-		// The message carries the window as a number, which a pointer is in this 32-bit
-		// process.
+		// The modal loop (0x9DA84F) only ends on a DialogEnd message carrying its window, as
+		// a number, which a pointer is in this 32-bit process. It is posted once: a second
+		// one would outlive this loop.
 		if (window->GetFlag(cIGZWin::WinFlag_Modal))
 		{
 			manager->GZWinMsgPost(cIGZWin::tWinProcMessageTypes::DialogEnd, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(window)), DIALOG_RESULT);
+			wasCloseRequested = true;
 		}
-
-		manager->DestroyWindow(window);
 	}
 
 	bool InstallGraphicOptionsWindow(void)
