@@ -48,19 +48,25 @@ What the game does today, and the addresses behind it, is in
       its script carried in the DLL (2026-11-22: a placeholder window with a Close
       button, verified in the region view)
 - [ ] Try the window from the city view's toolbar too
-- [ ] Sliders for Visual Effects, # of Cars/Sims, Shadows, Building Draw Speed,
+- [x] Sliders for Visual Effects, # of Cars/Sims, Shadows, Building Draw Speed,
       Texture Quality and City Detail, in ten steps from Low to High. Low sits
       at step 0, Medium at 5 and High at 10, each with its exact values from
       Graphics Rules.sgr, and the steps in between share out the difference
       evenly on each side of Medium. Cars/Sims' `maxVehiclePct` goes 0.0, 0.1,
       ... 1.0; Shadows' `shadowModelThreshold` goes 40 to 22 in steps of 3.6,
-      then 22 to 12 in steps of 2
+      then 22 to 12 in steps of 2 (2026-11-24, verified in game. Building Draw
+      Speed and Texture Quality got three steps instead: their only property
+      takes 0, 1 or 2, so ten would mostly repeat)
+- [x] Save each slider's step without confusing the game or other plugins:
+      `SimCity 4.cfg` keeps the nearest stock level, `SC4OptionsAPI
+      Preferences.ini` beside it the step, and a level changed by anything else
+      wins over the step
 - [ ] Settle how the in-between steps treat the awkward properties: whole
       numbers (`shadowQuality` 0, 3, 5, `minVehicleZoom`) round, and on and off
-      ones (`useScreenShake`) switch halfway between the stock levels. Check in
-      game which in-between values the game accepts. `lightingUpdateDelta` (0.2,
-      0.05, 1e-4) likely needs even steps on a log scale
-- [ ] Keep the Clouds/Fog, Waves, UI Translucency, Color Cursor and Variable
+      ones (`useScreenShake`) switch halfway between the stock levels, and
+      `lightingUpdateDelta` (0.2, 0.05, 1e-4) goes in even ratios. All in place;
+      still to see in game what `shadowQuality` 1, 2 and 4 look like
+- [x] Keep the Clouds/Fog, Waves, UI Translucency, Color Cursor and Variable
       Speed Automata checkboxes
 - [ ] No Color Quality row; keep every renderer at 32-bit, as scvk's
       `ColourDepth.cpp` does for itself, including when `-r` asks for 16
@@ -75,9 +81,11 @@ What the game does today, and the addresses behind it, is in
       Not Installed)"
 - [ ] Default Settings applies the plugin's modern defaults (the stock window's
       already does, through `GetAutoVideoPreferences`, with 1024x768 for the
-      size)
+      size). Done for the sliders and checkboxes; the screen size waits for the
+      resolution dropdown
 - [ ] Changes that only take effect on the next start (renderer, likely the
-      resolution) say so in the menu
+      resolution) say so in the menu. Done for UI translucency, as the stock
+      window did
 
 ### Compatibility
 

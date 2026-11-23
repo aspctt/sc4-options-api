@@ -55,6 +55,22 @@ newer gzcom-dll headers (in `reference-repositories`) declare `cIGZWinCombo`
 (selection changed is command `0xE8711255`), `cIGZWinSlider`, `cIGZWinProc`,
 `cRZBaseWinProc` and `cIGZUIScriptService`.
 
+What the controls tell their notification target, as command messages (type 3)
+with the control's ID as the second value, logged in game 2026-11-24:
+
+| Control | First value | Third value |
+|---|---|---|
+| Button, as the pointer enters and leaves | `0x287259F9` | 1, then 0 |
+| Button, pressed and let go | `0x287259F8` | 1, then 0 |
+| Button with a new state, also from `ToggleOn` and `ToggleOff` | `0x287259F7` | The state |
+| Button clicked | `0x287259F6` | The state |
+| Slider, while dragged | `0x887113A3` | 0 |
+| Slider, let go | `0x887113A4` | 0 |
+
+A slider's message does not carry its value: the Audio Options window asks the
+slider (`GetValue`, `0x4F36C2`), and so does the plugin. The slider's art
+(`{46a006b0,46a006a7}`, 72 by 18) is the track with the thumb beside it.
+
 ## The Graphic Options window
 
 **Script** `0x8A7E052F` (type `0x00000000`, group `0x96A006B0`, in
@@ -122,6 +138,67 @@ tells its panel and the click is lost. A `GZWinBtn` placed straight on a
 `GZWinGen` needs `winflag_pbuff=yes` and `winflag_alphablend=yes`, as 74 of the 81
 stock buttons placed that way have; without them the image's magenta colour key
 shows, with a black strip along the lower and right edges.
+
+**The modal loop.** The window manager (virtual table `0xAE46E8`, service
+`0xA417445E`, interface `0x5A4`) runs a modal window in DoModalWin (slot 41,
+`0x9DBDA3`): it sets the window's modal flag (`0x1000`) and calls `0x9DA84F`, a
+Windows message loop that ends only on WM_QUIT or on the DialogEnd message whose
+first value is its own window. A DialogEnd for any other window is noted (slot
+62, `0x9DC56D`) and the loop goes on. DestroyWindow (slot 23, `0x9DC4AC`) puts
+the work off while the manager is busy. The plugin's first window destroyed
+itself from inside its Accept click, as the stock window does; once, on
+reopening, its loop ended by itself two seconds in and left the window on screen
+with nothing behind its buttons, and Accept on it crashed the game. The window
+now only posts DialogEnd from its buttons and is destroyed once the loop has
+returned, as the stock run also closes once more after its loop (`0x791462`).
+Thirteen opens and closes in a row went cleanly after that change; what ended
+that loop was not found (*unverified*).
+
+## The plugin's Graphic Options window
+
+The plugin's window (script `0x7D3E5A00`, `GraphicOptionsWindow.cpp`) keeps the
+stock panel's look: six slider rows under Low, Medium and High headings, a rule,
+the five checkboxes, then Accept, Cancel and Default Settings. A hidden notice
+says that UI translucency changes take effect at the next start, as the stock
+one did. The choices are a copy of the video preferences until Accept, which
+saves them, applies them through `ApplyVideoPreferences` and posts
+`0x231BBF91`, as the stock window does (`0x792CE8`); that message's listeners
+refresh what the preferences change, the clouds among them (`0x7B0B6D`).
+
+**Steps.** Four sliders have eleven steps, Building Draw Speed and Texture
+Quality three. The first, middle and last steps are exactly Low, Medium and
+High; the steps between share out the difference to the level on either side,
+in even amounts, or in even ratios for `lightingUpdateDelta`. Whole numbers
+round to the nearer one and switches turn on past halfway:
+
+| Property | Steps 0 to 10 |
+|---|---|
+| particleDensity | 0.25 0.3 0.35 0.4 0.45 0.5 0.6 0.7 0.8 0.9 1 |
+| maxParticlesTarget | 400 560 720 880 1040 1200 1960 2720 3480 4240 5000 |
+| particleLODOffset | 2 2 1 1 0 0 0 0 0 0 0 |
+| effectPriorityLevel | 1 1 2 2 3 3 3 4 4 5 5 |
+| useScreenShake, useScreenFlash | off for 0 to 2, then on |
+| demolishModelThreshold | 24 22.8 21.6 20.4 19.2 18 16.8 15.6 14.4 13.2 12 |
+| maxVehiclePct, maxPedPct | 0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1 |
+| minVehicleZoom | 5 5 5 4 4 4 4 4 3 3 3 |
+| minPedZoom | 5 for 0 to 7, then 4 |
+| shadowQuality | 0 1 1 2 2 3 3 4 4 5 5 |
+| shadowModelThreshold | 40 36.4 32.8 29.2 25.6 22 20 18 16 14 12 |
+| lightingUpdateDelta | 0.2 0.152 0.115 0.0871 0.066 0.05 0.0144 0.00416 0.0012 0.000347 0.0001 |
+| renderModelThreshold | 12 10.8 9.6 8.4 7.2 6 5.2 4.4 3.6 2.8 2 |
+
+particleScale stays 2 up to Medium, then falls by 0.2 a step to 1. scvk treats
+`shadowQuality` below 3 as Low and below 5 as Medium; what the game makes of 1,
+2 and 4 is still to be looked at.
+
+**Saving.** `SimCity 4.cfg` keeps each row's nearest stock level (steps 0 to 2
+Low, 3 to 7 Medium, 8 to 10 High), so the game, other plugins and a game without
+this one read it as before. The step itself goes in `SC4OptionsAPI
+Preferences.ini` in the game's user folder (`GetUserDataDirectory`), under
+`[Graphics]`. A saved step only counts while the cfg still holds its level: when
+anything else changed the level, the level's own step wins. Seen in game: after
+the run that crashed, the cfg held High where the file held step 0, and High was
+applied.
 
 ## Where the values come from
 

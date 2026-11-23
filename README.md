@@ -25,7 +25,9 @@ Arts Inc. or Maxis.
 ## Status
 
 **Early development.** The `.sgr` files are no longer needed. The Graphic
-Options button opens the plugin's own window, which is still a placeholder.
+Options button opens the plugin's own window, with sliders for the quality
+settings and the stock checkboxes. Resolution, window mode and renderer come
+next.
 
 | Area | Status |
 |---|---|
