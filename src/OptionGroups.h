@@ -91,6 +91,34 @@ namespace optionsapi
 	uint32_t DefaultOptionLevel(uint32_t group);
 
 	/**
+	 * How many steps the group's slider in the Graphic Options window has, from Low at the
+	 * first to High at the last with Medium in the middle, or 0 for a group without one.
+	 * Always odd, so Medium has a step of its own.
+	 */
+	uint32_t OptionGroupStepCount(uint32_t group);
+
+	/**
+	 * The step a Low, Medium or High level sits at on the group's slider. Any other level
+	 * counts as High. 0 for a group without steps.
+	 */
+	uint32_t OptionStepFromLevel(uint32_t group, uint32_t level);
+
+	/**
+	 * The stock level nearest a step, which is what the video preferences save for it: the
+	 * game, other plugins and a game without this one only know Low, Medium and High.
+	 */
+	uint32_t OptionLevelFromStep(uint32_t group, uint32_t step);
+
+	/**
+	 * Sets the render properties for one step of a group's slider. The first, middle and
+	 * last steps set exactly what Low, Medium and High do; the steps between share out the
+	 * difference, with whole numbers and switches rounded to the nearer value.
+	 *
+	 * Returns false, setting nothing, for a group without steps or a step past its last.
+	 */
+	bool ApplyOptionGroupStep(cISC4RenderProperties& properties, uint32_t group, uint32_t step);
+
+	/**
 	 * Sets the properties the stock rules chose from the machine rather than from a menu
 	 * row: texture stages, the texture cache, backing store updates, sound detail.
 	 *

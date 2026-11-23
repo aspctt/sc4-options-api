@@ -43,11 +43,22 @@ namespace optionsapi
 		};
 
 		/**
+		 * How a slider's steps share out the difference between two levels: in even
+		 * amounts, or in even ratios for a value that spans powers of ten, where even
+		 * amounts would put every step but the last near the larger end.
+		 */
+		enum PropertyScale : uint8_t
+		{
+			PROPERTY_SCALE_LINEAR,
+			PROPERTY_SCALE_LOGARITHMIC,
+		};
+
+		/**
 		 * A property a Low, Medium and High group sets, with its value at each level.
 		 *
-		 * Every value is held as a float, whichever table it goes to: the planned sliders
-		 * place steps between these levels, which takes numbers for every property alike.
-		 * Whole numbers and 0 and 1 are exact in a float, so nothing is lost meanwhile.
+		 * Every value is held as a float, whichever table it goes to: a slider's steps
+		 * fall between these levels, which takes numbers for every property alike. Whole
+		 * numbers and 0 and 1 are exact in a float, so the levels themselves lose nothing.
 		 */
 		struct LevelProperty
 		{
@@ -56,6 +67,7 @@ namespace optionsapi
 			float low;
 			float medium;
 			float high;
+			PropertyScale scale = PROPERTY_SCALE_LINEAR;
 		};
 
 		/** A property an on and off group sets, with its value at each level. */
@@ -68,11 +80,13 @@ namespace optionsapi
 		};
 
 		/**
-		 * One group: its name, the level it starts at, and the properties it sets.
+		 * One group: its name, the level it starts at, the properties it sets, and how
+		 * many steps its slider in the Graphic Options window has.
 		 *
 		 * A group has Low, Medium and High levels, on and off levels, or none: the
 		 * renderer, the screen and day and night are groups the rules could pick a level
-		 * for, but the game reads them from the preferences rather than as properties.
+		 * for, but the game reads them from the preferences rather than as properties. Only
+		 * a group with a menu row and Low, Medium and High levels has steps.
 		 */
 		struct OptionGroupDefinition
 		{
@@ -80,6 +94,7 @@ namespace optionsapi
 			uint32_t defaultLevel;
 			std::span<LevelProperty const> levelProperties;
 			std::span<SwitchProperty const> switchProperties;
+			uint32_t stepCount;
 		};
 
 		/** A property the stock rules set from the machine, with its value for each renderer. */
@@ -96,6 +111,12 @@ namespace optionsapi
 
 	namespace
 	{
+		// A slider's steps: Low at the first, Medium in the middle and High at the last.
+		// Eleven for a group whose properties take a range of values, three for one whose
+		// only property is a small whole number, where more would only repeat its levels.
+		constexpr uint32_t FINE_STEP_COUNT = 11;
+		constexpr uint32_t LEVEL_STEP_COUNT = 3;
+
 		// The levels each group's properties take, copied from the stock Graphics Rules.sgr.
 		// The names are the file's: the store looks them up without regard to case.
 
@@ -120,11 +141,15 @@ namespace optionsapi
 			{ "minPedZoom", PROPERTY_TYPE_INT, 5.0f, 5.0f, 4.0f },
 		};
 
-		// Low is no shadows: shadowQuality 0 turns them off.
+		// Low is no shadows: shadowQuality 0 turns them off. scvk compares the quality with
+		// Medium's 3 and High's 5 (its SetupChecks.cpp), so the steps' 1, 2 and 4 count as
+		// the level below them there; what the game makes of them is still to be seen.
+		// lightingUpdateDelta drops five hundredfold from Medium to High, so its steps go
+		// in even ratios.
 		constexpr LevelProperty SHADOWS[] = {
 			{ "shadowQuality", PROPERTY_TYPE_INT, 0.0f, 3.0f, 5.0f },
 			{ "shadowModelThreshold", PROPERTY_TYPE_FLOAT, 40.0f, 22.0f, 12.0f },
-			{ "lightingUpdateDelta", PROPERTY_TYPE_FLOAT, 0.2f, 0.05f, 1e-4f },
+			{ "lightingUpdateDelta", PROPERTY_TYPE_FLOAT, 0.2f, 0.05f, 1e-4f, PROPERTY_SCALE_LOGARITHMIC },
 		};
 
 		constexpr LevelProperty TEXTURE_QUALITY[] = {
@@ -166,10 +191,10 @@ namespace optionsapi
 
 		// Indexed by group number, so it has to list every group in order
 		constexpr OptionGroupDefinition OPTION_GROUPS[] = {
-			{ .name = "visual effects", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = VISUAL_EFFECTS },
-			{ .name = "cars and Sims", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = CARS_SIMS },
-			{ .name = "shadows", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = SHADOWS },
-			{ .name = "texture quality", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = TEXTURE_QUALITY },
+			{ .name = "visual effects", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = VISUAL_EFFECTS, .stepCount = FINE_STEP_COUNT },
+			{ .name = "cars and Sims", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = CARS_SIMS, .stepCount = FINE_STEP_COUNT },
+			{ .name = "shadows", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = SHADOWS, .stepCount = FINE_STEP_COUNT },
+			{ .name = "texture quality", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = TEXTURE_QUALITY, .stepCount = LEVEL_STEP_COUNT },
 			{ .name = "clouds and fog", .defaultLevel = OPTION_LEVEL_ON, .switchProperties = CLOUDS_FOG },
 			{ .name = "waves", .defaultLevel = OPTION_LEVEL_ON, .switchProperties = WAVES },
 
@@ -180,7 +205,7 @@ namespace optionsapi
 			{ .name = "cursor", .defaultLevel = 1, .switchProperties = CURSOR },
 
 			{ .name = "UI translucency", .defaultLevel = OPTION_LEVEL_ON, .switchProperties = TRANSLUCENCY },
-			{ .name = "city detail", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = CITY_DETAIL },
+			{ .name = "city detail", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = CITY_DETAIL, .stepCount = FINE_STEP_COUNT },
 			{ .name = "variable speed automata", .defaultLevel = OPTION_LEVEL_ON },
 
 			// 1024x768. A first start replaces the size with the desktop's (0x44C4C9), so
@@ -198,7 +223,7 @@ namespace optionsapi
 			{ .name = "day and night", .defaultLevel = OPTION_LEVEL_ON },
 
 			{ .name = "building variety", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = BUILDING_VARIETY },
-			{ .name = "building draw speed", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = BUILDING_LOADER_SPEED },
+			{ .name = "building draw speed", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = BUILDING_LOADER_SPEED, .stepCount = LEVEL_STEP_COUNT },
 		};
 
 		static_assert(std::size(OPTION_GROUPS) == OPTION_GROUP_COUNT, "Every option group needs an entry, in order");
@@ -241,7 +266,9 @@ namespace optionsapi
 					break;
 				}
 
-				properties.SetBoolValue(id, value != 0.0f);
+				// Rounded like the whole numbers below, so a slider step between off and on
+				// takes whichever is nearer
+				properties.SetBoolValue(id, value >= 0.5f);
 				return true;
 			}
 
@@ -290,6 +317,51 @@ namespace optionsapi
 			default:
 				return property.high;
 			}
+		}
+
+		/** The value a fraction of the way from one level's value to the next one's. */
+		float Interpolate(float from, float to, float fraction, PropertyScale scale)
+		{
+			// Even ratios need both ends above zero, which every logarithmic property has;
+			// anything else falls back to even amounts rather than taking a logarithm of 0
+			if (scale == PROPERTY_SCALE_LOGARITHMIC && from > 0.0f && to > 0.0f)
+			{
+				return from * powf(to / from, fraction);
+			}
+
+			return from + (to - from) * fraction;
+		}
+
+		/**
+		 * A Low, Medium and High property's value at a step of a slider with stepCount
+		 * steps. The first, middle and last steps are the levels' own values, exactly; the
+		 * steps between share out the difference to the level on either side.
+		 */
+		float StepValue(LevelProperty const& property, uint32_t step, uint32_t stepCount)
+		{
+			uint32_t const middle = stepCount / 2;
+			if (step == 0)
+			{
+				return property.low;
+			}
+
+			if (step == middle)
+			{
+				return property.medium;
+			}
+
+			if (step >= stepCount - 1)
+			{
+				return property.high;
+			}
+
+			bool const isBelowMiddle = step < middle;
+			float const from = isBelowMiddle ? property.low : property.medium;
+			float const to = isBelowMiddle ? property.medium : property.high;
+
+			// Steps and the middle are small whole numbers, which a float holds exactly
+			float const fraction = static_cast<float>(isBelowMiddle ? step : step - middle) / static_cast<float>(middle);
+			return Interpolate(from, to, fraction, property.scale);
 		}
 	}
 
@@ -347,6 +419,66 @@ namespace optionsapi
 	uint32_t DefaultOptionLevel(uint32_t group)
 	{
 		return (group < OPTION_GROUP_COUNT) ? OPTION_GROUPS[group].defaultLevel : 0;
+	}
+
+	uint32_t OptionGroupStepCount(uint32_t group)
+	{
+		return (group < OPTION_GROUP_COUNT) ? OPTION_GROUPS[group].stepCount : 0;
+	}
+
+	uint32_t OptionStepFromLevel(uint32_t group, uint32_t level)
+	{
+		uint32_t const stepCount = OptionGroupStepCount(group);
+		if (stepCount == 0)
+		{
+			return 0;
+		}
+
+		switch (level)
+		{
+		case OPTION_LEVEL_LOW:
+			return 0;
+
+		case OPTION_LEVEL_MEDIUM:
+			return stepCount / 2;
+
+		default:
+			return stepCount - 1;
+		}
+	}
+
+	uint32_t OptionLevelFromStep(uint32_t group, uint32_t step)
+	{
+		// Nearer the first step than the middle one is Low, nearer the last one is High.
+		// The middle of an odd count is a whole step, so no step is ever halfway.
+		uint32_t const middle = OptionGroupStepCount(group) / 2;
+		if (2 * step < middle)
+		{
+			return OPTION_LEVEL_LOW;
+		}
+
+		if (2 * step <= 3 * middle)
+		{
+			return OPTION_LEVEL_MEDIUM;
+		}
+
+		return OPTION_LEVEL_HIGH;
+	}
+
+	bool ApplyOptionGroupStep(cISC4RenderProperties& properties, uint32_t group, uint32_t step)
+	{
+		uint32_t const stepCount = OptionGroupStepCount(group);
+		if (step >= stepCount)
+		{
+			return false;
+		}
+
+		for (LevelProperty const& property : OPTION_GROUPS[group].levelProperties)
+		{
+			SetProperty(properties, property.name, property.type, StepValue(property, step, stepCount));
+		}
+
+		return true;
 	}
 
 	void ApplyMachineProperties(cISC4RenderProperties& properties, bool isSoftwareDriver)

@@ -23,6 +23,7 @@
 #include "GamePatch.h"
 #include "Logger.h"
 #include "OptionGroups.h"
+#include "OptionSteps.h"
 #include "SC4Version.h"
 
 #include <cIGZApp.h>
@@ -114,9 +115,11 @@ namespace optionsapi
 		 *
 		 * The game's version keeps the properties, gathers the machine's details and reads
 		 * Graphics Rules.sgr, then the optional Graphics Options.sgr, and builds three bare
-		 * rules of its own when the first is missing (0x7D13C0). This one only keeps the
-		 * properties. It leaves the game's object alone, whose own copy stays empty: its
-		 * destructor releases that copy only when set (0x7D0E09).
+		 * rules of its own when the first is missing (0x7D13C0). This one keeps the
+		 * properties and reads the Graphic Options sliders' saved steps, which the saved
+		 * levels are applied with soon after (0x44C55D). It leaves the game's object
+		 * alone, whose own copy stays empty: its destructor releases that copy only when
+		 * set (0x7D0E09).
 		 */
 		void __fastcall OnInit(void* /* rules */, void* /* edx */, cISC4RenderProperties* properties)
 		{
@@ -138,6 +141,8 @@ namespace optionsapi
 
 			renderProperties = properties;
 			LogInfo("Graphics rules built in: Graphics Rules.sgr and Video Cards.sgr are not read.");
+
+			LoadOptionSteps();
 		}
 
 		/**
@@ -165,12 +170,23 @@ namespace optionsapi
 		/**
 		 * Stands in for ApplyOptionGroupSetting (0x7CE870), which ApplyVideoPreferences
 		 * (0x44A1C0) calls for each saved level, at startup (0x44C55D) and when the Graphic
-		 * Options window applies its choices (0x792CAB, 0x792E1D).
+		 * Options window applies its choices.
 		 */
 		void __fastcall OnApplyOptionGroupSetting(void* /* rules */, void* /* edx */, uint32_t group, uint32_t level)
 		{
 			if (renderProperties == nullptr)
 			{
+				return;
+			}
+
+			// A row with a slider goes to its step, which the preferences only know by its
+			// nearest level. A level the row does not have falls through and sets nothing.
+			bool const isSliderLevel = OptionGroupStepCount(group) > 0 && level >= OPTION_LEVEL_LOW && level <= OPTION_LEVEL_HIGH;
+			if (isSliderLevel)
+			{
+				uint32_t const step = GetOptionStep(group, level);
+				ApplyOptionGroupStep(*renderProperties, group, step);
+				LogDebug("Applied %s at step %u of %u (level %u).", OptionGroupName(group), step, OptionGroupStepCount(group) - 1, level);
 				return;
 			}
 
