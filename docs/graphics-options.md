@@ -71,6 +71,17 @@ A slider's message does not carry its value: the Audio Options window asks the
 slider (`GetValue`, `0x4F36C2`), and so does the plugin. The slider's art
 (`{46a006b0,46a006a7}`, 72 by 18) is the track with the thumb beside it.
 
+The thumb is a position along the track from 0 to 1 (a float at `+0xE8`), which a
+click or a drag sets straight from the pointer through slot `0x270` of the
+slider's virtual table (`0xAE04D8`, the function at `0x9C31E7`). Only `GetValue`
+rounds it to the nearest value (`0x9C312D` adds 0.5 and truncates), so with a few
+values the thumb stops between them. `SetValue` (`0x9C3153`) cannot put it back
+from the window procedure: it does nothing when the value is unchanged, nor while
+the slider is still sending its moved message (both use the flag at `+0x10C`). The
+plugin replaces that slot and rounds the position for its own sliders
+(`SliderSteps.cpp`). The game moves the thumb only when the position changes, so a
+drag within one step neither redraws it nor sends a message.
+
 A dropdown (`cGZWinCombo`, virtual table `0xAE2970`, its `cIGZWinCombo` 0xD8
 bytes in at `0xAE2BE8`) sends `0xE8711255` with its ID when the selection
 changes (`0x9CF071`), again without the selection, which `GetSelection` gives.

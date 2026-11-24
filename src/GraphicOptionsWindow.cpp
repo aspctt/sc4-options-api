@@ -26,6 +26,7 @@
 #include "OptionSteps.h"
 #include "SC4Version.h"
 #include "ScreenOptions.h"
+#include "SliderSteps.h"
 #include "UIScripts.h"
 
 #include <cGZMessage.h>
@@ -1093,6 +1094,16 @@ namespace optionsapi
 		{
 			LogWarn("Graphic Options window left to the game: it could not be written at 0x%08lX.", openPatch.GameAddress());
 			return false;
+		}
+
+		// The sliders jump from step to step. Without the patch they still work, with the
+		// thumb stopping between steps, so the window goes on regardless.
+		if (InstallSteppedSliders())
+		{
+			for (OptionControl const& slider : SLIDERS)
+			{
+				AddSteppedSlider(slider.controlId);
+			}
 		}
 
 		isInstalled = true;
