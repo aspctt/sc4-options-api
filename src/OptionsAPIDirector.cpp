@@ -23,6 +23,7 @@
 #include "GraphicsReport.h"
 #include "GraphicsRules.h"
 #include "Logger.h"
+#include "PreferencesReload.h"
 #include "SC4Version.h"
 #include "Settings.h"
 #include "UIScripts.h"
@@ -72,6 +73,10 @@ namespace optionsapi
 			LogOpen(LoadSettings().logLevel);
 			LogInfo("SC4 Options API %s loaded.", OPTIONS_API_VERSION_STRING);
 			LogInfo("Detected SimCity 4 version %u.", GetGameVersion());
+
+			// Before anything reads the preferences: the game asks for its screen and checks
+			// for a first start from them soon after the plugins load
+			ReloadPreferencesFromUserFolder();
 
 			InstallGraphicsRules();
 
