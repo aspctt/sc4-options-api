@@ -82,6 +82,13 @@ plugin replaces that slot and rounds the position for its own sliders
 (`SliderSteps.cpp`). The game moves the thumb only when the position changes, so a
 drag within one step neither redraws it nor sends a message.
 
+The thumb then slides to its step in 80 ms, easing out, through the same function
+from a Windows thread timer. The modal loop (`0x9DA84F`) dispatches every message
+on the thread, so the timer fires while the window is open; Windows' own timer
+tick of about 16 ms makes that five or so moves. Each move tells the window the
+value it now reports, the last one the step's own. Values set through `SetValue`
+(opening the window, Default Settings) still jump.
+
 A dropdown (`cGZWinCombo`, virtual table `0xAE2970`, its `cIGZWinCombo` 0xD8
 bytes in at `0xAE2BE8`) sends `0xE8711255` with its ID when the selection
 changes (`0x9CF071`), again without the selection, which `GetSelection` gives.

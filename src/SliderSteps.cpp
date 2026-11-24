@@ -25,10 +25,13 @@
 #include "SC4Version.h"
 
 #include <cIGZWin.h>
+#include <cIGZWinMgr.h>
 #include <cIGZWinSlider.h>
 #include <cRZAutoRefCount.h>
 
-#include <algorithm>
+#include <windows.h>
+
+#include <chrono>
 #include <math.h>
 #include <stdint.h>
 #include <vector>
@@ -39,6 +42,8 @@ namespace optionsapi
 
 	namespace
 	{
+		using Clock = std::chrono::steady_clock;
+
 		// The slider's function that moves its thumb (0x9C31E7): a __thiscall member taking
 		// the position from 0 to 1, returning whether the thumb moved, and taking its one
 		// argument off the stack (ret 4). A __fastcall function with an unused second
@@ -48,6 +53,26 @@ namespace optionsapi
 		// The object starts with its cIGZWin: the slider's virtual table (0xAE04D8) is laid
 		// out as cIGZWin's, GetID at 0xFC among the rest, so it is taken as one directly.
 		using SetThumbPositionFunction = bool (__fastcall*)(cIGZWin* slider, void* edx, float position);
+
+		/**
+		 * A slider added to jump from step to step, and its thumb's way to the next step
+		 * while it slides there.
+		 *
+		 * The slider is held by a plain pointer, its reference taken and released by hand,
+		 * rather than by a cRZAutoRefCount, whose move assignment overwrites a reference
+		 * without releasing it. The entry stays a plain struct that the list can copy.
+		 */
+		struct SteppedSlider
+		{
+			uint32_t id;
+
+			/** The slider while its thumb slides, held with a reference, or null. */
+			cIGZWin* slidingSlider;
+
+			float startPosition;
+			float targetPosition;
+			Clock::time_point startTime;
+		};
 	}
 
 	//// Constants
@@ -62,6 +87,16 @@ namespace optionsapi
 		// table of its own (0xAE0A80) shares the function and is left alone.
 		constexpr uintptr_t SET_THUMB_POSITION_SLOT = 0x00AE04D8 + 0x270;
 		constexpr uintptr_t GAME_SET_THUMB_POSITION = 0x009C31E7;
+
+		// How long the thumb takes to slide to its step. Short enough to read as a jump, so
+		// the slider does not look as if it stopped anywhere between, and long enough to
+		// show which way it went.
+		constexpr float SLIDE_MILLISECONDS = 80.0f;
+
+		// How often the thumb moves while it slides. Windows times a thread's timers in its
+		// own ticks, about 16 ms unless something asks for finer, so this is the shortest
+		// it takes rather than what it gets.
+		constexpr UINT SLIDE_INTERVAL_MILLISECONDS = USER_TIMER_MINIMUM;
 	}
 
 	//// State
@@ -71,7 +106,10 @@ namespace optionsapi
 		// The game calls the replaced slot with no way to pass the plugin anything, so the
 		// sliders to step are kept here, once per process like the patch
 
-		std::vector<uint32_t> steppedSliderIds;
+		std::vector<SteppedSlider> steppedSliders;
+
+		// The thread timer that moves sliding thumbs, or 0 while none slides
+		UINT_PTR slideTimer = 0;
 
 		GamePatch setThumbPositionPatch;
 		bool isInstalled = false;
@@ -81,10 +119,28 @@ namespace optionsapi
 
 	namespace
 	{
-		/** Whether a slider was added to jump from step to step. */
-		bool IsSteppedSlider(cIGZWin* slider)
+		void CALLBACK OnSlideTimer(HWND window, UINT message, UINT_PTR timer, DWORD time);
+
+		/** The game's function that moves the thumb, at its address in this process. */
+		SetThumbPositionFunction GameSetThumbPosition(void)
 		{
-			return std::find(steppedSliderIds.begin(), steppedSliderIds.end(), slider->GetID()) != steppedSliderIds.end();
+			// A function's address fits a pointer in this 32-bit process, so it converts to the
+			// function type exactly
+			return reinterpret_cast<SetThumbPositionFunction>(ResolveGameAddress(GAME_SET_THUMB_POSITION));
+		}
+
+		/** The added slider with this ID, or null. */
+		SteppedSlider* FindSteppedSlider(uint32_t sliderId)
+		{
+			for (SteppedSlider& steppedSlider : steppedSliders)
+			{
+				if (steppedSlider.id == sliderId)
+				{
+					return &steppedSlider;
+				}
+			}
+
+			return nullptr;
 		}
 
 		/**
@@ -101,34 +157,150 @@ namespace optionsapi
 			return floorf(position * steps + 0.5f) / steps;
 		}
 
-		/** Moves a slider's thumb, to the nearest step's position for a stepped slider. */
+		/** Where a sliding thumb is drawn at a time, easing out as it nears its step. */
+		float SlidingPosition(SteppedSlider const& steppedSlider, Clock::time_point now)
+		{
+			float const progress = std::chrono::duration<float, std::milli>(now - steppedSlider.startTime).count() / SLIDE_MILLISECONDS;
+			if (progress >= 1.0f)
+			{
+				return steppedSlider.targetPosition;
+			}
+
+			float const remaining = 1.0f - progress;
+			float const eased = 1.0f - remaining * remaining * remaining;
+			return steppedSlider.startPosition + (steppedSlider.targetPosition - steppedSlider.startPosition) * eased;
+		}
+
+		/** Lets go of a sliding thumb's slider, wherever its thumb is. */
+		void StopSliding(SteppedSlider& steppedSlider)
+		{
+			if (steppedSlider.slidingSlider == nullptr)
+			{
+				return;
+			}
+
+			steppedSlider.slidingSlider->Release();
+			steppedSlider.slidingSlider = nullptr;
+		}
+
+		/** Starts a slider's thumb sliding from one position to another. */
+		void StartSliding(SteppedSlider& steppedSlider, cIGZWin* slider, float startPosition, float targetPosition, Clock::time_point now)
+		{
+			// The reference keeps the slider whole until the last move, even when its window
+			// is closed on the way; the timer checks for that before moving it again
+			if (steppedSlider.slidingSlider != slider)
+			{
+				StopSliding(steppedSlider);
+				slider->AddRef();
+				steppedSlider.slidingSlider = slider;
+			}
+
+			steppedSlider.startPosition = startPosition;
+			steppedSlider.targetPosition = targetPosition;
+			steppedSlider.startTime = now;
+
+			// The modal loop the plugin's windows run in (0x9DA84F) dispatches every message
+			// on the thread, so a thread timer's callback runs there as it does in the game's
+			// own loop. Without one the thumb just jumps.
+			if (slideTimer == 0)
+			{
+				slideTimer = SetTimer(nullptr, 0, SLIDE_INTERVAL_MILLISECONDS, &OnSlideTimer);
+			}
+
+			if (slideTimer == 0)
+			{
+				GameSetThumbPosition()(slider, nullptr, targetPosition);
+				StopSliding(steppedSlider);
+			}
+		}
+
+		/** Moves a slider's thumb, sliding it to the nearest step for a stepped slider. */
 		bool __fastcall OnSetThumbPosition(cIGZWin* slider, void* edx, float position)
 		{
-			// The game's function, at its address in this process. A function's address fits
-			// a pointer in this 32-bit process, so it converts to the function type exactly.
-			auto const gameFunction = reinterpret_cast<SetThumbPositionFunction>(ResolveGameAddress(GAME_SET_THUMB_POSITION));
-
-			if (!IsSteppedSlider(slider))
+			SteppedSlider* const steppedSlider = FindSteppedSlider(slider->GetID());
+			if (steppedSlider == nullptr)
 			{
-				return gameFunction(slider, edx, position);
+				return GameSetThumbPosition()(slider, edx, position);
 			}
 
 			// The range is the slider's own, which the window sets from the option's steps
 			cRZAutoRefCount<cIGZWinSlider> sliderControl;
 			if (!slider->QueryInterface(GZIID_cIGZWinSlider, sliderControl.AsPPVoid()))
 			{
-				return gameFunction(slider, edx, position);
+				return GameSetThumbPosition()(slider, edx, position);
 			}
 
-			// The game moves the thumb only when the position differs from the one it has, so
-			// a drag within one step neither redraws the thumb nor tells the window again
-			int32_t const valueCount = sliderControl->GetMaximumValue() - sliderControl->GetMinimumValue();
+			int32_t const minimumValue = sliderControl->GetMinimumValue();
+			int32_t const valueCount = sliderControl->GetMaximumValue() - minimumValue;
 			if (valueCount <= 0)
 			{
-				return gameFunction(slider, edx, position);
+				return GameSetThumbPosition()(slider, edx, position);
 			}
 
-			return gameFunction(slider, edx, NearestStepPosition(position, valueCount));
+			// A drag within the step the thumb already slides to changes nothing. The callers
+			// ignore what this returns (0x9C2E86, 0x9C2EC9, 0x9C2F35).
+			float const targetPosition = NearestStepPosition(position, valueCount);
+			bool const isSliding = steppedSlider->slidingSlider == slider;
+			if (isSliding && steppedSlider->targetPosition == targetPosition)
+			{
+				return false;
+			}
+
+			// From where the thumb is drawn: part of the way while it slides, else on the step
+			// the slider reports, where SetValue and the last slide both left it
+			Clock::time_point const now = Clock::now();
+			float const startPosition = isSliding ? SlidingPosition(*steppedSlider, now) : NearestStepPosition(static_cast<float>(sliderControl->GetValue() - minimumValue) / static_cast<float>(valueCount), valueCount);
+			if (startPosition == targetPosition)
+			{
+				StopSliding(*steppedSlider);
+				return GameSetThumbPosition()(slider, edx, targetPosition);
+			}
+
+			StartSliding(*steppedSlider, slider, startPosition, targetPosition, now);
+			return false;
+		}
+
+		/** Moves every sliding thumb along, and stops the timer once none slides. */
+		void CALLBACK OnSlideTimer(HWND /* window */, UINT /* message */, UINT_PTR /* timer */, DWORD /* time */)
+		{
+			Clock::time_point const now = Clock::now();
+			bool isAnySliding = false;
+
+			for (SteppedSlider& steppedSlider : steppedSliders)
+			{
+				cIGZWin* const slider = steppedSlider.slidingSlider;
+				if (slider == nullptr)
+				{
+					continue;
+				}
+
+				// A slider whose window was closed on the way is left where it is
+				cIGZWinMgr* const manager = slider->GetWindowManager();
+				if (manager == nullptr || !manager->IsWindowValid(slider))
+				{
+					StopSliding(steppedSlider);
+					continue;
+				}
+
+				// Through the game's own function, which redraws the thumb and tells the window
+				// the value it now reports, the last move with the step's own
+				float const position = SlidingPosition(steppedSlider, now);
+				GameSetThumbPosition()(slider, nullptr, position);
+
+				if (position == steppedSlider.targetPosition)
+				{
+					StopSliding(steppedSlider);
+					continue;
+				}
+
+				isAnySliding = true;
+			}
+
+			if (!isAnySliding)
+			{
+				KillTimer(nullptr, slideTimer);
+				slideTimer = 0;
+			}
 		}
 	}
 
@@ -167,11 +339,11 @@ namespace optionsapi
 
 	void AddSteppedSlider(uint32_t sliderId)
 	{
-		if (std::find(steppedSliderIds.begin(), steppedSliderIds.end(), sliderId) != steppedSliderIds.end())
+		if (FindSteppedSlider(sliderId) != nullptr)
 		{
 			return;
 		}
 
-		steppedSliderIds.push_back(sliderId);
+		steppedSliders.push_back({ sliderId, nullptr, 0.0f, 0.0f, Clock::time_point() });
 	}
 }

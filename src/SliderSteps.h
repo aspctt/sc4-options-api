@@ -33,10 +33,11 @@
  * while the slider is still telling its window it moved, nor when the value is the one the
  * slider already has (0x9C3153).
  *
- * So the slider's own function is replaced in its virtual table, and the sliders added here
- * get the position of their nearest value instead. The value a slider reports is the same
- * either way; only where its thumb is drawn changes. Every other slider in the game, the
- * stock ones and other plugins', is left as it was.
+ * So the slider's own function is replaced in its virtual table, and the thumbs of the
+ * sliders added here go to the position of their nearest value instead, sliding there in a
+ * fraction of a second so that the jump reads as a move without suggesting stops between.
+ * The value a slider ends up reporting is the same either way. Every other slider in the
+ * game, the stock ones and other plugins', is left as it was.
  */
 namespace optionsapi
 {

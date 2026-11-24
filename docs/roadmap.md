@@ -56,8 +56,9 @@ What the game does today, and the addresses behind it, is in
       ... 1.0; Shadows' `shadowModelThreshold` goes 40 to 22 in steps of 3.6,
       then 22 to 12 in steps of 2 (2026-11-24, verified in game. Building Draw
       Speed and Texture Quality got three steps instead: their only property
-      takes 0, 1 or 2, so ten would mostly repeat. The thumbs jump from step to
-      step rather than stopping between them, verified in game the same day)
+      takes 0, 1 or 2, so ten would mostly repeat. The thumbs slide from step to
+      step in 80 ms rather than stopping between them, verified in game the same
+      day)
 - [x] Save each slider's step without confusing the game or other plugins:
       `SimCity 4.cfg` keeps the nearest stock level, `SC4OptionsAPI
       Preferences.ini` beside it the step, and a level changed by anything else
