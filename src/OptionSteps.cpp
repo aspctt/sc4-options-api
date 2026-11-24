@@ -22,13 +22,7 @@
 #include "OptionSteps.h"
 #include "Logger.h"
 #include "OptionGroups.h"
-
-#include <cIGZApp.h>
-#include <cIGZFrameWork.h>
-#include <cISC4App.h>
-#include <cRZAutoRefCount.h>
-#include <cRZBaseString.h>
-#include <cRZCOMDllDirector.h>
+#include "PreferencesFile.h"
 
 #include <windows.h>
 #include <array>
@@ -56,11 +50,6 @@ namespace optionsapi
 
 	namespace
 	{
-		// Beside SimCity 4.cfg. Not SC4OptionsAPI.ini beside the DLL: the game's Plugins
-		// folder is often under Program Files, where the game cannot write.
-		constexpr char const* PREFERENCES_FILE_NAME = "SC4OptionsAPI Preferences.ini";
-		constexpr char const* GRAPHICS_SECTION = "Graphics";
-
 		// The sliders, named after their menu rows so the file reads like the menu
 		constexpr SavedStepKey SAVED_STEP_KEYS[] = {
 			{ OPTION_GROUP_VISUAL_EFFECTS, "VisualEffects" },
@@ -96,37 +85,6 @@ namespace optionsapi
 		SavedSteps savedSteps = UnsavedSteps();
 	}
 
-	//// Private Functions
-
-	namespace
-	{
-		/** The preferences file's full path, in the folder the game keeps SimCity 4.cfg in. */
-		bool PreferencesFilePath(char* path, size_t capacity)
-		{
-			cIGZApp* const application = RZGetFrameWork()->Application();
-			cRZAutoRefCount<cISC4App> sc4Application;
-			if (application == nullptr || !application->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()))
-			{
-				return false;
-			}
-
-			cRZBaseString directory;
-			if (!sc4Application->GetUserDataDirectory(directory) || directory.Strlen() == 0)
-			{
-				return false;
-			}
-
-			// Join the two with one separator, whether or not the folder ends in one
-			char const* const directoryText = directory.ToChar();
-			char const last = directoryText[directory.Strlen() - 1];
-			bool const hasSeparator = last == '\\' || last == '/';
-			int const written = snprintf(path, capacity, hasSeparator ? "%s%s" : "%s\\%s", directoryText, PREFERENCES_FILE_NAME);
-
-			// snprintf returns the full length even when it had to cut the path short
-			return written > 0 && static_cast<size_t>(written) < capacity;
-		}
-	}
-
 	//// Public API
 
 	void LoadOptionSteps(void)
@@ -143,7 +101,7 @@ namespace optionsapi
 		for (SavedStepKey const& entry : SAVED_STEP_KEYS)
 		{
 			char text[STEP_TEXT_CAPACITY];
-			GetPrivateProfileStringA(GRAPHICS_SECTION, entry.key, "", text, STEP_TEXT_CAPACITY, path);
+			GetPrivateProfileStringA(PREFERENCES_GRAPHICS_SECTION, entry.key, "", text, STEP_TEXT_CAPACITY, path);
 
 			// Only a whole number on the slider counts. strtoul reads a minus sign as a
 			// huge number, which is past every slider's end.
@@ -178,7 +136,7 @@ namespace optionsapi
 
 			char text[STEP_TEXT_CAPACITY];
 			snprintf(text, sizeof(text), "%u", step);
-			if (!WritePrivateProfileStringA(GRAPHICS_SECTION, entry.key, text, path))
+			if (!WritePrivateProfileStringA(PREFERENCES_GRAPHICS_SECTION, entry.key, text, path))
 			{
 				wasWritten = false;
 			}

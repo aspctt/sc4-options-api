@@ -25,6 +25,7 @@
 #include "OptionGroups.h"
 #include "OptionSteps.h"
 #include "SC4Version.h"
+#include "ScreenOptions.h"
 #include "UIScripts.h"
 
 #include <cGZMessage.h>
@@ -35,16 +36,21 @@
 #include <cIGZMessageServer2.h>
 #include <cIGZWin.h>
 #include <cIGZWinBtn.h>
+#include <cIGZWinCombo.h>
 #include <cIGZWinGen.h>
 #include <cIGZWinMgr.h>
 #include <cIGZWinSlider.h>
 #include <cISC4App.h>
 #include <cRZAutoRefCount.h>
+#include <cRZBaseString.h>
 #include <cRZBaseWinProc.h>
 #include <cRZCOMDllDirector.h>
 #include <SC4Preferences.h>
 
+#include <algorithm>
 #include <stdint.h>
+#include <stdio.h>
+#include <vector>
 
 namespace optionsapi
 {
@@ -57,6 +63,13 @@ namespace optionsapi
 		{
 			uint32_t controlId;
 			uint32_t group;
+		};
+
+		/** A window mode's radio button. */
+		struct WindowModeControl
+		{
+			uint32_t controlId;
+			WindowMode mode;
 		};
 
 		// The game's pause helper (0x5F91C0), a plain cdecl function: whether to pause or
@@ -97,6 +110,15 @@ namespace optionsapi
 			/** Takes a slider's new step from the slider, and the stock level nearest it. */
 			void MoveSlider(OptionControl const& slider);
 
+			/** Lists the screen sizes in the dropdown, the chosen and the desktop's among them. */
+			void ListScreenSizesInDropdown(void);
+
+			/** Takes the screen size picked in the dropdown. */
+			void ChooseScreenSize(void);
+
+			/** Takes a window mode. Borderless covers the whole screen, so it takes its size too. */
+			void ChooseWindowMode(WindowMode mode);
+
 			/** Puts every choice back to the plugin's defaults, without applying them yet. */
 			void ChooseDefaults(void);
 
@@ -125,6 +147,12 @@ namespace optionsapi
 
 			/** Each slider's step, indexed by group like the preferences' levels. */
 			uint32_t chosenSteps[OPTION_GROUP_COUNT] = {};
+
+			/** The window mode as the window shows it, applied by Accept. */
+			WindowMode chosenWindowMode = DEFAULT_WINDOW_MODE;
+
+			/** The sizes in the dropdown, in its order. */
+			std::vector<ScreenSize> screenSizes;
 		};
 	}
 
@@ -175,6 +203,14 @@ namespace optionsapi
 			{ 0x7D3E5A44, OPTION_GROUP_VARIABLE_SPEED_AUTOMATA },
 		};
 
+		// The screen size dropdown, and the window modes' radio buttons, top to bottom
+		constexpr uint32_t SCREEN_SIZE_DROPDOWN_ID = 0x7D3E5A50;
+		constexpr WindowModeControl WINDOW_MODE_BUTTONS[] = {
+			{ 0x7D3E5A51, WINDOW_MODE_FULLSCREEN },
+			{ 0x7D3E5A52, WINDOW_MODE_BORDERLESS },
+			{ 0x7D3E5A53, WINDOW_MODE_WINDOWED },
+		};
+
 		// The buttons that report to the window procedure, besides the checkboxes
 		constexpr uint32_t BUTTON_IDS[] = { ACCEPT_BUTTON_ID, CANCEL_BUTTON_ID, DEFAULT_SETTINGS_BUTTON_ID, NOTICE_ACCEPT_BUTTON_ID };
 
@@ -189,6 +225,18 @@ namespace optionsapi
 		// second and its new value as the third, as the Audio Options window reads them
 		// (0x4F4280)
 		constexpr uint32_t SLIDER_MOVED = 0x887113A3;
+
+		// A command message's first value when a dropdown's selection changed, with the
+		// dropdown's ID as the second; the selection itself has to be asked for (0x9CF071)
+		constexpr uint32_t SELECTION_CHANGED = cIGZWinCombo::tComboWinProcCommands::SelectionChanged;
+
+		// The colour depth saved with a screen size. Every renderer the plugin offers runs at
+		// 32 bits; 0 asks the game for the desktop's depth (0x44CE40), which is as good.
+		constexpr uint32_t COLOUR_DEPTH = 32;
+		constexpr uint32_t DESKTOP_COLOUR_DEPTH = 0;
+
+		// Room for a size written out, such as 15360x8640
+		constexpr size_t SCREEN_SIZE_TEXT_CAPACITY = 32;
 
 		// The result the window ends its modal loop with, as the stock window does
 		constexpr uint32_t DIALOG_RESULT = 1;
@@ -207,20 +255,21 @@ namespace optionsapi
 		// as with the stock one; the art is the game's own, named by its image keys. The
 		// notice beside the panel stays hidden until Accept needs it.
 		//
-		// Three literals, because MSVC takes no single string literal over 16 KB (C2026).
+		// Split into several literals, because MSVC takes no single string literal over 16 KB
+		// (C2026).
 		// Controls in the boxes draw into their box's buffer, as the stock window's do; a
 		// control placed straight on a GZWinGen would need a buffer of its own.
 		constexpr char SCRIPT_TEXT[] =
 			R"script(# SC4 Options API: Graphic Options
 <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a10 area=(0,0,800,600) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=no winflag_sizeable=yes winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no blttype=tiled userdata=0 moveable=no sizeable=no defaultkeys=yes titlebar=no fill=no outline=no paint=yes sidebar=no gutters=(0,0) >
 <CHILDREN>
-   <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a11 area=(0,0,495,356) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=yes winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161ee} blttype=edge userdata=0 moveable=yes sizeable=no defaultkeys=no titlebar=no fill=yes outline=no paint=yes sidebar=no gutters=(247,201) >
+   <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a11 area=(0,0,495,381) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=yes winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161ee} blttype=edge userdata=0 moveable=yes sizeable=no defaultkeys=no titlebar=no fill=yes outline=no paint=yes sidebar=no gutters=(247,201) >
    <CHILDREN>
       <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(12,7,474,33) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes image={1abe787d,144161e4} imagerect=(12,12,78,78) notify=no transparentbkg=no edgeimage=yes >
       <CHILDREN>
          <LEGACY clsid=GZWinText iid=IGZWinText area=(0,0,462,27) fillcolor=(0,0,0) caption="Graphic Options" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenHeader align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
       </CHILDREN>
-      <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(15,37,479,312) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,144161ee} imagerect=(22,35,180,180) notify=no transparentbkg=no edgeimage=yes >
+      <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(15,37,479,337) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,144161ee} imagerect=(22,35,180,180) notify=no transparentbkg=no edgeimage=yes >
       <CHILDREN>
          <LEGACY clsid=GZWinText iid=IGZWinText area=(150,0,250,21) fillcolor=(0,0,0) caption="Low" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinText iid=IGZWinText area=(252,0,352,21) fillcolor=(0,0,0) caption="Medium" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=centertop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
@@ -237,8 +286,7 @@ namespace optionsapi
          <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a34 area=(150,109,454,127) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,2) direction=horizontal image={46a006b0,46a006a7} initvalue=2 >
          <LEGACY clsid=GZWinText iid=IGZWinText area=(4,130,148,151) fillcolor=(0,0,0) caption="City Detail" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinSlider iid=IGZWinSlider id=0x7d3e5a35 area=(150,131,454,149) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no minmaxvalue=(0,10) direction=horizontal image={46a006b0,46a006a7} initvalue=10 >
-)script"
-			R"script(         <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,157,457,158) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) >
+         <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,157,457,158) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a40 area=(8,167,24,183) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
          <LEGACY clsid=GZWinText iid=IGZWinText area=(29,165,253,186) fillcolor=(0,0,0) caption="Clouds/Fog" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a41 area=(8,187,24,203) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
@@ -246,23 +294,32 @@ namespace optionsapi
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a42 area=(8,207,24,223) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
          <LEGACY clsid=GZWinText iid=IGZWinText area=(29,205,253,226) fillcolor=(0,0,0) caption="UI Translucency" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a43 area=(8,227,24,243) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
-         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,225,253,246) fillcolor=(0,0,0) caption="Color Cursor" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+)script"
+			R"script(         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,225,253,246) fillcolor=(0,0,0) caption="Color Cursor" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a44 area=(8,247,24,263) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
          <LEGACY clsid=GZWinText iid=IGZWinText area=(29,245,253,266) fillcolor=(0,0,0) caption="Variable Speed Automata" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(266,165,457,186) fillcolor=(0,0,0) caption="Screen Size" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(266,213,457,234) fillcolor=(0,0,0) caption="Window Mode" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a51 area=(270,235,286,251) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,14416246} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(293,233,457,254) fillcolor=(0,0,0) caption="Fullscreen" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a52 area=(270,255,286,271) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,14416246} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(293,253,457,274) fillcolor=(0,0,0) caption="Borderless" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a53 area=(270,275,286,291) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,14416246} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(293,273,457,294) fillcolor=(0,0,0) caption="Windowed" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
       </CHILDREN>
-      <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,318,487,348) fillcolor=(156,178,194) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) style=nofill >
+      <LEGACY clsid=GZWinCombo iid=IGZWinCombo id=0x7d3e5a50 area=(285,224,455,244) fillcolor=(222,232,227) winflag_visible=yes winflag_enabled=yes winflag_moveable=no winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no font=GenBodyMedium colorfontnormal=(63,73,103) colorfontdisabled=(150,150,150) colorfonthilited=(255,255,255) highlightcolor=(17,34,102) editable=no outlinecolor=(0,0,0) initselection=-1 combodownarrowrect=(0,0,64,15) combodowncolor=(204,204,204) buttongutter=1 gutters=(3,2) >
+      <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,343,487,373) fillcolor=(156,178,194) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) style=nofill >
       <CHILDREN>
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a20 area=(0,0,158,30) fillcolor=(204,204,204) caption="Accept" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a21 area=(160,0,318,30) fillcolor=(204,204,204) caption="Cancel" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x7d3e5a22 area=(320,0,478,30) fillcolor=(204,204,204) caption="Default Settings" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
       </CHILDREN>
    </CHILDREN>
-)script"
-			R"script(   <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a13 area=(0,0,300,128) fillcolor=(204,204,204) winflag_visible=no winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=yes winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,14416240} blttype=edge userdata=0 moveable=yes sizeable=no defaultkeys=no titlebar=no fill=yes outline=no paint=yes sidebar=no gutters=(64,64) >
+   <LEGACY clsid=GZWinGen iid=IGZWinGen id=0x7d3e5a13 area=(0,0,300,128) fillcolor=(204,204,204) winflag_visible=no winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=yes winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,14416240} blttype=edge userdata=0 moveable=yes sizeable=no defaultkeys=no titlebar=no fill=yes outline=no paint=yes sidebar=no gutters=(64,64) >
    <CHILDREN>
       <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(17,12,283,86) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes image={1abe787d,14416240} imagerect=(12,32,180,180) notify=no transparentbkg=no edgeimage=yes >
       <CHILDREN>
-         <LEGACY clsid=GZWinText iid=IGZWinText area=(0,0,266,74) fillcolor=(0,0,0) caption="UI translucency changes take effect the next time you start the game." winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=yes opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(0,0,266,74) fillcolor=(0,0,0) caption="Screen size, window mode and UI translucency changes take effect the next time you start the game." winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=yes opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
       </CHILDREN>
       <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(141,90,291,120) fillcolor=(156,178,194) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) style=nofill >
       <CHILDREN>
@@ -404,6 +461,38 @@ namespace optionsapi
 			}
 		}
 
+		/** Where a size is in the list, or -1 when it is not there. */
+		int32_t FindScreenSize(std::vector<ScreenSize> const& sizes, uint32_t width, uint32_t height)
+		{
+			for (size_t index = 0; index < sizes.size(); ++index)
+			{
+				if (sizes[index].width == width && sizes[index].height == height)
+				{
+					// The list holds a few dozen sizes at most, which an int32_t indexes
+					return static_cast<int32_t>(index);
+				}
+			}
+
+			return -1;
+		}
+
+		/** Whether a comes before b in the dropdown: narrower first, then shorter. */
+		bool IsSmallerScreenSize(ScreenSize const& a, ScreenSize const& b)
+		{
+			return (a.width != b.width) ? a.width < b.width : a.height < b.height;
+		}
+
+		/** Adds a size to the sorted list, where it belongs, unless it is there already. */
+		void IncludeScreenSize(std::vector<ScreenSize>& sizes, ScreenSize size)
+		{
+			if (size.width == 0 || size.height == 0 || FindScreenSize(sizes, size.width, size.height) >= 0)
+			{
+				return;
+			}
+
+			sizes.insert(std::upper_bound(sizes.begin(), sizes.end(), size, IsSmallerScreenSize), size);
+		}
+
 		/** Tells the game's listeners that the preferences changed, as the stock window does. */
 		void PostPreferencesChanged(void)
 		{
@@ -485,6 +574,16 @@ namespace optionsapi
 			chosenSteps[slider.group] = GetOptionStep(slider.group, PreferenceLevel(chosenPreferences, slider.group));
 		}
 
+		// A borderless window covers the screen whatever size was saved with it
+		LoadWindowMode();
+		chosenWindowMode = GetWindowMode(chosenPreferences.bFullScreen != 0);
+		if (chosenWindowMode == WINDOW_MODE_BORDERLESS)
+		{
+			ScreenSize const desktop = DesktopScreenSize();
+			chosenPreferences.width = desktop.width;
+			chosenPreferences.height = desktop.height;
+		}
+
 		// Take its messages
 		cRZAutoRefCount<cIGZWinGen> windowGeneric;
 		if (window->QueryInterface(GZIID_cIGZWinGen, windowGeneric.AsPPVoid()))
@@ -501,6 +600,14 @@ namespace optionsapi
 		{
 			TakeMessages(checkbox.controlId);
 		}
+
+		for (WindowModeControl const& button : WINDOW_MODE_BUTTONS)
+		{
+			TakeMessages(button.controlId);
+		}
+
+		TakeMessages(SCREEN_SIZE_DROPDOWN_ID);
+		ListScreenSizesInDropdown();
 
 		// The sliders also take their range from the steps, so the script's own range
 		// cannot drift from the plugin's tables
@@ -571,6 +678,7 @@ namespace optionsapi
 		window->Release();
 		window = nullptr;
 		application = nullptr;
+		screenSizes.clear();
 	}
 
 	bool cGraphicOptionsWinProc::DoWinProcMessage(cIGZWin* /* messageWindow */, cGZMessage& message)
@@ -600,6 +708,13 @@ namespace optionsapi
 			return false;
 		}
 
+		// A screen size was picked
+		if (message.dwData1 == SELECTION_CHANGED && controlId == SCREEN_SIZE_DROPDOWN_ID)
+		{
+			ChooseScreenSize();
+			return true;
+		}
+
 		if (message.dwData1 != BUTTON_CLICKED)
 		{
 			return false;
@@ -611,6 +726,16 @@ namespace optionsapi
 			if (checkbox.controlId == controlId)
 			{
 				ToggleCheckbox(checkbox);
+				return true;
+			}
+		}
+
+		// A window mode was clicked
+		for (WindowModeControl const& button : WINDOW_MODE_BUTTONS)
+		{
+			if (button.controlId == controlId)
+			{
+				ChooseWindowMode(button.mode);
 				return true;
 			}
 		}
@@ -686,6 +811,39 @@ namespace optionsapi
 				button->ToggleOff();
 			}
 		}
+
+		// The window modes are radio buttons in the same way, with one of the three on
+		for (WindowModeControl const& windowModeButton : WINDOW_MODE_BUTTONS)
+		{
+			cRZAutoRefCount<cIGZWinBtn> button;
+			if (!window->GetChildAsRecursive(windowModeButton.controlId, GZIID_cIGZWinBtn, button.AsPPVoid()))
+			{
+				continue;
+			}
+
+			if (windowModeButton.mode == chosenWindowMode)
+			{
+				button->ToggleOn();
+			}
+			else
+			{
+				button->ToggleOff();
+			}
+		}
+
+		// Show the size without telling the window it changed, which would come back here.
+		// A borderless window takes the screen's size, so the dropdown has nothing to offer.
+		cRZAutoRefCount<cIGZWinCombo> dropdown;
+		if (window->GetChildAsRecursive(SCREEN_SIZE_DROPDOWN_ID, GZIID_cIGZWinCombo, dropdown.AsPPVoid()))
+		{
+			int32_t const index = FindScreenSize(screenSizes, chosenPreferences.width, chosenPreferences.height);
+			if (index >= 0)
+			{
+				dropdown->SetSelection(index, false);
+			}
+
+			dropdown->AsIGZWin()->SetFlag(cIGZWin::WinFlag_Enabled, chosenWindowMode != WINDOW_MODE_BORDERLESS);
+		}
 	}
 
 	void cGraphicOptionsWinProc::ToggleCheckbox(OptionControl const& checkbox)
@@ -714,11 +872,76 @@ namespace optionsapi
 		SetPreferenceLevel(chosenPreferences, slider.group, OptionLevelFromStep(slider.group, step));
 	}
 
+	void cGraphicOptionsWinProc::ListScreenSizesInDropdown(void)
+	{
+		// The display's own sizes, with the saved one even when the display does not list it
+		// (another plugin or -r may have set any size) and the desktop's for Default Settings
+		screenSizes = ListScreenSizes();
+		IncludeScreenSize(screenSizes, { chosenPreferences.width, chosenPreferences.height });
+		IncludeScreenSize(screenSizes, DesktopScreenSize());
+
+		cRZAutoRefCount<cIGZWinCombo> dropdown;
+		if (!window->GetChildAsRecursive(SCREEN_SIZE_DROPDOWN_ID, GZIID_cIGZWinCombo, dropdown.AsPPVoid()))
+		{
+			LogWarn("The Graphic Options window has no screen size dropdown.");
+			return;
+		}
+
+		// A string goes in front of the one at its index, or last when the index is the
+		// count (0x9CF975); -1 would fail, unlike in a Windows combo box
+		dropdown->RemoveAllStrings();
+		for (size_t index = 0; index < screenSizes.size(); ++index)
+		{
+			char text[SCREEN_SIZE_TEXT_CAPACITY];
+			snprintf(text, sizeof(text), "%ux%u", screenSizes[index].width, screenSizes[index].height);
+			dropdown->InsertString(cRZBaseString(text), static_cast<int32_t>(index));
+		}
+
+		LogDebug("Listed %zu screen sizes in the Graphic Options window.", screenSizes.size());
+	}
+
+	void cGraphicOptionsWinProc::ChooseScreenSize(void)
+	{
+		cRZAutoRefCount<cIGZWinCombo> dropdown;
+		if (!window->GetChildAsRecursive(SCREEN_SIZE_DROPDOWN_ID, GZIID_cIGZWinCombo, dropdown.AsPPVoid()))
+		{
+			return;
+		}
+
+		// No selection is -1, and a selection past the list cannot happen, but is turned away
+		int32_t const selection = dropdown->GetSelection();
+		if (selection < 0 || static_cast<size_t>(selection) >= screenSizes.size())
+		{
+			return;
+		}
+
+		ScreenSize const& size = screenSizes[static_cast<size_t>(selection)];
+		chosenPreferences.width = size.width;
+		chosenPreferences.height = size.height;
+	}
+
+	void cGraphicOptionsWinProc::ChooseWindowMode(WindowMode mode)
+	{
+		// SimCity 4.cfg keeps a borderless window as fullscreen at the screen's own size,
+		// which a game without this plugin falls back to
+		chosenWindowMode = mode;
+		chosenPreferences.bFullScreen = (mode == WINDOW_MODE_WINDOWED) ? 0 : 1;
+
+		if (mode == WINDOW_MODE_BORDERLESS)
+		{
+			ScreenSize const desktop = DesktopScreenSize();
+			chosenPreferences.width = desktop.width;
+			chosenPreferences.height = desktop.height;
+		}
+
+		ShowChoices();
+	}
+
 	void cGraphicOptionsWinProc::ChooseDefaults(void)
 	{
-		// The plugin's defaults are what the game's own Default Settings gets from the rules
-		// through GetAutoVideoPreferences (0x792EAE); that would also reset the screen
-		// size, which this window does not show yet, so the levels are taken directly
+		// The plugin's defaults, taken directly rather than from GetAutoVideoPreferences as
+		// the game's own Default Settings does (0x792EAE), which would bring back its
+		// fullscreen 1024x768
 		for (OptionControl const& slider : SLIDERS)
 		{
 			uint32_t const level = DefaultOptionLevel(slider.group);
@@ -731,7 +954,8 @@ namespace optionsapi
 			SetPreferenceLevel(chosenPreferences, checkbox.group, DefaultOptionLevel(checkbox.group));
 		}
 
-		ShowChoices();
+		// The whole screen, at its own size
+		ChooseWindowMode(DEFAULT_WINDOW_MODE);
 	}
 
 	void cGraphicOptionsWinProc::Accept(void)
@@ -743,9 +967,11 @@ namespace optionsapi
 			return;
 		}
 
-		// UI translucency only changes at the next start, so say so first, as the stock
-		// window does for the choices of its own that wait (0x792C2A)
-		bool const isRestartNeeded = chosenPreferences.bTranslucency != preferences->videoPreferences.bTranslucency;
+		// The screen and UI translucency only change at the next start, so say so first, as
+		// the stock window does for the choices of its own that wait (0x792C2A)
+		SC4VideoPreferences const& saved = preferences->videoPreferences;
+		bool const isScreenChanged = chosenPreferences.width != saved.width || chosenPreferences.height != saved.height || chosenPreferences.bFullScreen != saved.bFullScreen || chosenWindowMode != GetWindowMode(saved.bFullScreen != 0);
+		bool const isRestartNeeded = isScreenChanged || chosenPreferences.bTranslucency != saved.bTranslucency;
 		if (!isRestartNeeded)
 		{
 			ApplyAndClose();
@@ -773,7 +999,16 @@ namespace optionsapi
 			return;
 		}
 
-		// Keep the choices: the levels where the game saves them, the steps beside them
+		// Keep 32-bit colour, which the screen sizes are listed at, unless the game is to take
+		// the desktop's depth
+		if (chosenPreferences.bitDepth != COLOUR_DEPTH && chosenPreferences.bitDepth != DESKTOP_COLOUR_DEPTH)
+		{
+			LogInfo("Graphic Options: the colour depth goes from %u to %u bits.", chosenPreferences.bitDepth, COLOUR_DEPTH);
+			chosenPreferences.bitDepth = COLOUR_DEPTH;
+		}
+
+		// Keep the choices: the levels and the screen where the game saves them, the steps
+		// and the window mode beside them
 		preferences->videoPreferences = chosenPreferences;
 		for (OptionControl const& slider : SLIDERS)
 		{
@@ -785,6 +1020,12 @@ namespace optionsapi
 			LogWarn("The Graphic Options steps could not be saved, so the next start begins from their levels.");
 		}
 
+		SetWindowMode(chosenWindowMode);
+		if (!SaveWindowMode())
+		{
+			LogWarn("The window mode could not be saved, so a borderless window starts fullscreen next time.");
+		}
+
 		application->SavePreferences();
 
 		// Apply them as the stock window does (0x792C9A): the game hands each saved level to
@@ -793,6 +1034,7 @@ namespace optionsapi
 		PostPreferencesChanged();
 
 		LogInfo("Graphic Options accepted: visual effects %u, cars and Sims %u, shadows %u, building draw speed %u, texture quality %u, city detail %u.", chosenSteps[OPTION_GROUP_VISUAL_EFFECTS], chosenSteps[OPTION_GROUP_CARS_SIMS], chosenSteps[OPTION_GROUP_SHADOWS], chosenSteps[OPTION_GROUP_BUILDING_LOADER_SPEED], chosenSteps[OPTION_GROUP_TEXTURE_QUALITY], chosenSteps[OPTION_GROUP_CITY_DETAIL]);
+		LogInfo("Graphic Options screen: %ux%u, %s.", chosenPreferences.width, chosenPreferences.height, WindowModeName(chosenWindowMode));
 		LogInfo("Graphic Options switches: clouds and fog %u, waves %u, UI translucency %u, color cursor %u, variable speed automata %u.", PreferenceLevel(chosenPreferences, OPTION_GROUP_CLOUDS_FOG), PreferenceLevel(chosenPreferences, OPTION_GROUP_WAVES), PreferenceLevel(chosenPreferences, OPTION_GROUP_TRANSLUCENCY), PreferenceLevel(chosenPreferences, OPTION_GROUP_CURSOR), PreferenceLevel(chosenPreferences, OPTION_GROUP_VARIABLE_SPEED_AUTOMATA));
 
 		Close();

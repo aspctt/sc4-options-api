@@ -129,7 +129,9 @@
     <ClCompile Include="src\OptionGroups.cpp" />
     <ClCompile Include="src\OptionSteps.cpp" />
     <ClCompile Include="src\OptionsAPIDirector.cpp" />
+    <ClCompile Include="src\PreferencesFile.cpp" />
     <ClCompile Include="src\SC4Version.cpp" />
+    <ClCompile Include="src\ScreenOptions.cpp" />
     <ClCompile Include="src\Settings.cpp" />
     <ClCompile Include="src\UIScripts.cpp" />
   </ItemGroup>
@@ -159,7 +161,9 @@
     <ClInclude Include="src\Logger.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />
+    <ClInclude Include="src\PreferencesFile.h" />
     <ClInclude Include="src\SC4Version.h" />
+    <ClInclude Include="src\ScreenOptions.h" />
     <ClInclude Include="src\Settings.h" />
     <ClInclude Include="src\UIScripts.h" />
     <ClInclude Include="src\version.h" />

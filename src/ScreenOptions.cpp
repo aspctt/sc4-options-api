@@ -1,0 +1,206 @@
+/*
+ * SC4 Options API - modern graphics, play and mod options for SimCity 4
+ *
+ * Copyright (C) 2026 aspctt
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation, under
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see <https://www.gnu.org/licenses/>.
+ */
+
+//// Dependencies
+
+#include "ScreenOptions.h"
+#include "Logger.h"
+#include "PreferencesFile.h"
+
+#include <windows.h>
+#include <algorithm>
+#include <string.h>
+
+namespace optionsapi
+{
+	//// Constants
+
+	namespace
+	{
+		// The key the window mode is saved under, in the plugin's Graphics section
+		constexpr char const* WINDOW_MODE_KEY = "WindowMode";
+
+		// Each mode's name in the file, in the enum's order
+		constexpr char const* WINDOW_MODE_NAMES[WINDOW_MODE_COUNT] = { "Fullscreen", "Borderless", "Windowed" };
+
+		// No window mode saved, which leaves the preferences' own fullscreen flag to decide
+		constexpr WindowMode NO_WINDOW_MODE = WINDOW_MODE_COUNT;
+
+		// Room for a mode's name. A longer value is cut short and matches no mode.
+		constexpr size_t WINDOW_MODE_TEXT_CAPACITY = 32;
+
+		// Every renderer the plugin offers runs at 32-bit colour (see docs/roadmap.md), so
+		// only those sizes are listed; most displays list each size at 8, 16 and 32 bits.
+		constexpr DWORD COLOUR_DEPTH = 32;
+
+		// The game's smallest stock size. Its menus are laid out for 800 by 600 and do not
+		// fit a smaller screen.
+		constexpr ScreenSize SMALLEST_SIZE = { 800, 600 };
+
+		// The game's own default size (0x449070), for when Windows does not say
+		constexpr ScreenSize FALLBACK_DESKTOP_SIZE = { 1024, 768 };
+	}
+
+	//// State
+
+	namespace
+	{
+		// The window opens with no way to pass the plugin anything, so the saved mode lives
+		// here, once per process like the preferences it adds to.
+		WindowMode savedWindowMode = NO_WINDOW_MODE;
+	}
+
+	//// Private Functions
+
+	namespace
+	{
+		/** Whether a comes before b: narrower first, then shorter. */
+		bool IsSmallerSize(ScreenSize const& a, ScreenSize const& b)
+		{
+			return (a.width != b.width) ? a.width < b.width : a.height < b.height;
+		}
+
+		/** Whether two sizes are the same. */
+		bool IsSameSize(ScreenSize const& a, ScreenSize const& b)
+		{
+			return a.width == b.width && a.height == b.height;
+		}
+
+		/** A display mode's size, or false when Windows has no such mode or it is empty. */
+		bool ReadDisplayModeSize(DWORD modeIndex, ScreenSize& size)
+		{
+			DEVMODEW mode{};
+			mode.dmSize = sizeof(mode);
+
+			// A null device is the display the calling thread runs on, which is the game's
+			if (!EnumDisplaySettingsW(nullptr, modeIndex, &mode) || mode.dmPelsWidth == 0 || mode.dmPelsHeight == 0)
+			{
+				return false;
+			}
+
+			size = { mode.dmPelsWidth, mode.dmPelsHeight };
+			return true;
+		}
+	}
+
+	//// Public API
+
+	std::vector<ScreenSize> ListScreenSizes(void)
+	{
+		std::vector<ScreenSize> sizes;
+
+		// Windows lists each size once per colour depth and refresh rate, so the sizes are
+		// sorted and the repeats dropped after
+		DEVMODEW mode{};
+		mode.dmSize = sizeof(mode);
+		for (DWORD modeIndex = 0; EnumDisplaySettingsW(nullptr, modeIndex, &mode); ++modeIndex)
+		{
+			bool const isListed = mode.dmBitsPerPel == COLOUR_DEPTH && mode.dmPelsWidth >= SMALLEST_SIZE.width && mode.dmPelsHeight >= SMALLEST_SIZE.height;
+			if (isListed)
+			{
+				sizes.push_back({ mode.dmPelsWidth, mode.dmPelsHeight });
+			}
+		}
+
+		std::sort(sizes.begin(), sizes.end(), IsSmallerSize);
+		sizes.erase(std::unique(sizes.begin(), sizes.end(), IsSameSize), sizes.end());
+		return sizes;
+	}
+
+	ScreenSize DesktopScreenSize(void)
+	{
+		// The registry holds the desktop's own mode. The current mode is the game's while it
+		// runs fullscreen at another size, so it is only the second choice.
+		ScreenSize size{};
+		if (ReadDisplayModeSize(ENUM_REGISTRY_SETTINGS, size) || ReadDisplayModeSize(ENUM_CURRENT_SETTINGS, size))
+		{
+			return size;
+		}
+
+		return FALLBACK_DESKTOP_SIZE;
+	}
+
+	char const* WindowModeName(WindowMode mode)
+	{
+		return (mode < WINDOW_MODE_COUNT) ? WINDOW_MODE_NAMES[mode] : "none";
+	}
+
+	void LoadWindowMode(void)
+	{
+		savedWindowMode = NO_WINDOW_MODE;
+
+		char path[MAX_PATH];
+		if (!PreferencesFilePath(path, sizeof(path)))
+		{
+			LogWarn("The game's user folder is unknown, so the window mode follows the game's own fullscreen setting.");
+			return;
+		}
+
+		char text[WINDOW_MODE_TEXT_CAPACITY];
+		GetPrivateProfileStringA(PREFERENCES_GRAPHICS_SECTION, WINDOW_MODE_KEY, "", text, static_cast<DWORD>(sizeof(text)), path);
+
+		// Names are matched in any case, since the file is there to be edited by hand too
+		for (uint32_t mode = 0; mode < WINDOW_MODE_COUNT; ++mode)
+		{
+			if (_stricmp(text, WINDOW_MODE_NAMES[mode]) == 0)
+			{
+				savedWindowMode = static_cast<WindowMode>(mode);
+				return;
+			}
+		}
+	}
+
+	bool SaveWindowMode(void)
+	{
+		if (savedWindowMode == NO_WINDOW_MODE)
+		{
+			return true;
+		}
+
+		char path[MAX_PATH];
+		if (!PreferencesFilePath(path, sizeof(path)))
+		{
+			return false;
+		}
+
+		return WritePrivateProfileStringA(PREFERENCES_GRAPHICS_SECTION, WINDOW_MODE_KEY, WindowModeName(savedWindowMode), path) != FALSE;
+	}
+
+	WindowMode GetWindowMode(bool isFullscreen)
+	{
+		// Anything that turned the preferences to a window since (the game's -w, another
+		// plugin, a game without this one) knew nothing of the saved mode, so a window wins
+		if (!isFullscreen)
+		{
+			return WINDOW_MODE_WINDOWED;
+		}
+
+		return (savedWindowMode == WINDOW_MODE_BORDERLESS) ? WINDOW_MODE_BORDERLESS : WINDOW_MODE_FULLSCREEN;
+	}
+
+	void SetWindowMode(WindowMode mode)
+	{
+		if (mode >= WINDOW_MODE_COUNT)
+		{
+			return;
+		}
+
+		savedWindowMode = mode;
+	}
+}
