@@ -14,4 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every Low, Medium and High level keeps the stock file's values, and a first start picks High and on everywhere
 - A new Graphic Options window, with sliders for Visual Effects, # of Cars/Sims, Shadows, Building Draw Speed, Texture Quality and City Detail and the stock checkboxes
 - Sliders have steps between Low, Medium and High, saved in `SC4OptionsAPI Preferences.ini` beside `SimCity 4.cfg`, which keeps the nearest stock level
+- A screen size dropdown listing every size the display offers, and a Fullscreen, Borderless or Windowed choice, both taking effect at the next start
 - The log lists the game's video preferences, and with `LogLevel=debug` every graphics setting and each level the game applies
+
+### Fixed
+
+- With `-UserDir`, the game read `SimCity 4.cfg` before it knew the folder, so every start reset the options to first-start defaults and saved them over the folder's own

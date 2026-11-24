@@ -70,10 +70,20 @@ What the game does today, and the addresses behind it, is in
       Speed Automata checkboxes
 - [ ] No Color Quality row; keep every renderer at 32-bit, as scvk's
       `ColourDepth.cpp` does for itself, including when `-r` asks for 16
-- [ ] Resolution dropdown listing every mode Windows reports for the display.
+- [x] Resolution dropdown listing every mode Windows reports for the display.
       A dropdown here because the list is long and differs on every PC
+      (2026-11-24: every 32-bit size from 800x600, 21 on the development PC,
+      which the list shows without scrolling; saved in `SimCity 4.cfg` for the
+      next start)
 - [ ] Window mode choice: Fullscreen, Borderless, Windowed. Radio buttons like
-      the stock rows are fine; it does not have to be a dropdown
+      the stock rows are fine; it does not have to be a dropdown. The choice is
+      in the window and saved (Borderless as fullscreen at the desktop's size in
+      `SimCity 4.cfg`, and by name in the plugin's file); nothing turns a saved
+      Borderless into a borderless window at startup yet, which needs scvk to
+      read it and a way of its own for the game's renderers
+- [ ] Apply the screen size and window mode without a restart. The game's
+      canvas can leave and re-enter its video mode at runtime; its UI is laid
+      out for one size when each window is made
 - [ ] Renderer choice, in this order: Vulkan, DirectX 11, Software, Legacy
       Hardware (the game's own DirectX 7). Radio buttons are fine here too. A
       renderer whose DLL is missing stays listed but greyed out, with the mod
@@ -81,11 +91,11 @@ What the game does today, and the addresses behind it, is in
       Not Installed)"
 - [ ] Default Settings applies the plugin's modern defaults (the stock window's
       already does, through `GetAutoVideoPreferences`, with 1024x768 for the
-      size). Done for the sliders and checkboxes; the screen size waits for the
-      resolution dropdown
+      size). Done for the sliders, the checkboxes, the screen size (the
+      desktop's) and the window mode (Borderless); the renderer is still to come
 - [ ] Changes that only take effect on the next start (renderer, likely the
-      resolution) say so in the menu. Done for UI translucency, as the stock
-      window did
+      resolution) say so in the menu. Done for the screen size, the window mode
+      and UI translucency
 
 ### Compatibility
 
@@ -99,6 +109,9 @@ What the game does today, and the addresses behind it, is in
       packages should also be marked incompatible
 - [ ] Launch options `-r`, `-w`, `-f`, `-d` and scvk's and scd3d11's own keep
       working for a single launch
+- [x] Options saved with `-UserDir` survive a restart (2026-11-24: the game read
+      `SimCity 4.cfg` before it knew the folder; the plugin reads it again while
+      it loads and puts the launch options back on top, verified in game)
 - [ ] Release 0.1.0 with a README for players
 
 ## Phase 2: Play options

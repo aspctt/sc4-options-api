@@ -71,6 +71,16 @@ A slider's message does not carry its value: the Audio Options window asks the
 slider (`GetValue`, `0x4F36C2`), and so does the plugin. The slider's art
 (`{46a006b0,46a006a7}`, 72 by 18) is the track with the thumb beside it.
 
+A dropdown (`cGZWinCombo`, virtual table `0xAE2970`, its `cIGZWinCombo` 0xD8
+bytes in at `0xAE2BE8`) sends `0xE8711255` with its ID when the selection
+changes (`0x9CF071`), again without the selection, which `GetSelection` gives.
+`InsertString` puts a string in front of the one at the index and appends when
+the index is the count; -1 fails (`0x9CF975`). `SetSelection` only sends the
+message when its second argument says so (`0x9CF8C7`). The list opens as a child
+of the dropdown's parent, below it (`0x9CF3C8`), so the plugin puts its dropdown
+straight on the panel, where the list has the most room; 21 sizes showed without
+scrolling.
+
 ## The Graphic Options window
 
 **Script** `0x8A7E052F` (type `0x00000000`, group `0x96A006B0`, in
@@ -158,10 +168,11 @@ that loop was not found (*unverified*).
 
 The plugin's window (script `0x7D3E5A00`, `GraphicOptionsWindow.cpp`) keeps the
 stock panel's look: six slider rows under Low, Medium and High headings, a rule,
-the five checkboxes, then Accept, Cancel and Default Settings. A hidden notice
-says that UI translucency changes take effect at the next start, as the stock
-one did. The choices are a copy of the video preferences until Accept, which
-saves them, applies them through `ApplyVideoPreferences` and posts
+the five checkboxes with the screen size and window mode beside them, then
+Accept, Cancel and Default Settings. A hidden notice says that screen size,
+window mode and UI translucency changes take effect at the next start, as the
+stock one did for its own. The choices are a copy of the video preferences until
+Accept, which saves them, applies them through `ApplyVideoPreferences` and posts
 `0x231BBF91`, as the stock window does (`0x792CE8`); that message's listeners
 refresh what the preferences change, the clouds among them (`0x7B0B6D`).
 
@@ -191,6 +202,13 @@ particleScale stays 2 up to Medium, then falls by 0.2 a step to 1. scvk treats
 `shadowQuality` below 3 as Low and below 5 as Medium; what the game makes of 1,
 2 and 4 is still to be looked at.
 
+**Screen.** Beside the checkboxes, a Screen Size dropdown lists every size the
+main display offers at 32 bits from 800x600 up (`EnumDisplaySettings`), with the
+saved size and the desktop's added when the display does not list them, and three
+radio buttons choose Fullscreen, Borderless or Windowed. Borderless greys the
+dropdown out and takes the desktop's size. Both take effect at the next start,
+which the notice now says, and Accept keeps the colour depth at 32 bits.
+
 **Saving.** `SimCity 4.cfg` keeps each row's nearest stock level (steps 0 to 2
 Low, 3 to 7 Medium, 8 to 10 High), so the game, other plugins and a game without
 this one read it as before. The step itself goes in `SC4OptionsAPI
@@ -199,6 +217,46 @@ Preferences.ini` in the game's user folder (`GetUserDataDirectory`), under
 anything else changed the level, the level's own step wins. Seen in game: after
 the run that crashed, the cfg held High where the file held step 0, and High was
 applied.
+
+## The screen at startup
+
+The game's PreFrameWorkInit (`0x452360`) runs, in this order:
+
+| Address | Step |
+|---|---|
+| `0x452653` | Load the preferences (slot 6 of the app's virtual table `0xA86C2C`, `0x44BC50`) |
+| `0x45265A` | Read the launch options (slot 7, `0x44EED0`), `-UserDir` among them |
+| `0x452CFC` | Load the plugins (`0x451260` looks for `*.dll`), so their `OnStart` runs here |
+| `0x45317D` | Ask the graphics system for the screen from the preferences (`0x44CE40`) |
+
+Then the plugins' own PreFrameWorkInit runs, and the app's start (`0x44C320`) fills
+in a first start's choices and applies the levels.
+
+`0x44CE40` takes the saved width and height as they are; only `-r` snaps a size to
+a stock one (`0x44CD70`, unless `-CustomResolution:enabled`). A window larger
+than the screen, or a desktop that is neither 16 nor 32 bits, becomes fullscreen.
+The colour depth asked for is the saved one when it is set and fullscreen, else
+the desktop's. A fullscreen size the driver does not list falls back to 16-bit
+and a smaller size (see scvk's notes).
+
+**`-UserDir`.** The load at `0x452653` comes before the game knows `-UserDir`, so
+it finds no `SimCity 4.cfg` there. The game then starts from the defaults
+(`0x449070`, first-time flag set), fills them in as on a first start and saves
+them over the cfg in the `-UserDir` folder, so every option was lost at each
+start. Seen in game on 2026-11-24: Waves accepted off came back on, and the cfg
+was rewritten as the game started. The plugin reads the cfg again in `OnStart`,
+once the folder is known and before `0x44CE40`: `0x44BC50` reads the file into a
+fresh default copy and only copies it over the preferences when that worked, and
+`0x44EED0` is run again after it, since the load replaces what `-r`, `-w` and
+`-f` set and the launch options only assign values. `GetAppPreferencesFilePath`
+fills in the right path at that point but returns false all the same.
+
+**Window modes.** `SimCity 4.cfg` has a fullscreen flag and a size, nothing for a
+borderless window. The plugin saves Borderless as fullscreen at the desktop's
+size, which a game without it falls back to, and its name in `SC4OptionsAPI
+Preferences.ini` (`[Graphics] WindowMode`), which only counts while the cfg
+still says fullscreen. The game's own renderers have no borderless window; scvk
+and scd3d11 each make their own (scvk's notes).
 
 ## Where the values come from
 
