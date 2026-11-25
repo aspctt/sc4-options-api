@@ -187,9 +187,10 @@ that loop was not found (*unverified*).
 The plugin's window (script `0x7D3E5A00`, `GraphicOptionsWindow.cpp`) keeps the
 stock panel's look: six slider rows under Low, Medium and High headings, a rule,
 the five checkboxes with the screen size and window mode beside them, then
-Accept, Cancel and Default Settings. A hidden notice says that screen size,
-window mode and UI translucency changes take effect at the next start, as the
-stock one did for its own. The choices are a copy of the video preferences until
+Accept, Cancel and Default Settings. A hidden notice says that UI translucency
+changes take effect at the next start, as the stock one did for its own, and
+screen size and window mode changes too when the renderer cannot make them while
+the game runs. The choices are a copy of the video preferences until
 Accept, which saves them, applies them through `ApplyVideoPreferences` and posts
 `0x231BBF91`, as the stock window does (`0x792CE8`); that message's listeners
 refresh what the preferences change, the clouds among them (`0x7B0B6D`).
@@ -224,8 +225,10 @@ particleScale stays 2 up to Medium, then falls by 0.2 a step to 1. scvk treats
 main display offers at 32 bits from 800x600 up (`EnumDisplaySettings`), with the
 saved size and the desktop's added when the display does not list them, and three
 radio buttons choose Fullscreen, Borderless or Windowed. Borderless greys the
-dropdown out and takes the desktop's size. Both take effect at the next start,
-which the notice now says, and Accept keeps the colour depth at 32 bits.
+dropdown out and takes the desktop's size. Both take effect as the window
+closes when the renderer can change the screen (see below), otherwise at the
+next start, which the notice then says. Accept keeps the colour depth at 32
+bits.
 
 **Saving.** `SimCity 4.cfg` keeps each row's nearest stock level (steps 0 to 2
 Low, 3 to 7 Medium, 8 to 10 High), so the game, other plugins and a game without
@@ -274,7 +277,49 @@ borderless window. The plugin saves Borderless as fullscreen at the desktop's
 size, which a game without it falls back to, and its name in `SC4OptionsAPI
 Preferences.ini` (`[Graphics] WindowMode`), which only counts while the cfg
 still says fullscreen. The game's own renderers have no borderless window; scvk
-and scd3d11 each make their own (scvk's notes).
+and scd3d11 each make their own (scvk's notes). A renderer learns the player's
+choice from the plugin while it creates the window (next section).
+
+## Changing the screen while the game runs
+
+The game sets its video mode once, at startup, and has nothing that changes it
+later: its canvas can leave and re-enter its video mode (`0x98D9C0`), but every
+window, camera and buffer keeps the size it was made at. The plugin changes the
+screen live only with a renderer that offers it, through
+`include/OptionsAPIScreen.h`, which renderers copy unchanged:
+
+- `cIOptionsAPIScreen` (class `0x4EE6E4D8`, registered with the game's COM by the
+  director) answers the window mode, for a renderer creating its window.
+- `cIOptionsAPIScreenDriver` (`0x83CC0C15`) is asked of the renderer's driver,
+  found through the graphic system (`0xC416025C`, `cIGZGraphicSystem2`
+  `GetGDriver`). Its `ApplyScreen` resizes the window and the device's buffers in
+  place. scvk has it; without it, the change waits for the next start.
+
+Accept asks for the change before its modal loop ends (`0x9DA84F`), so it waits on
+a 50 ms thread timer until no modal window is open, then runs these steps:
+
+| Step | Why |
+|---|---|
+| The renderer's `ApplyScreen` | The window's `WM_SIZE` tells the canvas its new area (`0x98D37B`) |
+| Game resolution (`0x98E1D0` read, `0x989E30` write) | The graphic system keeps the startup resolution apart, at `0xB17AE4` |
+| Clear bit 0 of `0xBAC000` | The interface's full-screen projection is worked out once (`0x98EB5C`) |
+| Root window `SetArea` | As the window manager does after a drag of the frame (`0x9DABAA`) |
+| Windows inside | Full-size ones follow the screen; the rest keep to the edges decided the first time they move: middle when the gaps either side differ by 1% or less, else the nearer edge |
+| Each renderer (the city view's, `0xFA47B3F9`; the region view's, its `+0x168`) | `SetViewportSize`; its 2D camera (`+0xD8`: `0x7FF150`, `0x7FF2E0`, the projection copied turned to `+0x98`); its draw context's copy of the size (`+0x11C`, at `+8`); the camera control (`0x7CB9B0`, `0x7CBE40`, `0x7CC290`) and the view state (`0x7F83F0`), as a zoom does; `ForceFullRedraw` |
+| The region view | Its corner (`+0x178`) moves to keep the middle, its scroll limits are worked out again (`0x7AB7C0`), and its tile layer (`+0xE0`) puts its grid back (`0x7B4A60`) and draws every tile again (`0x7B29E0`) |
+
+What each step fixed, seen in game with scvk: resizing only the root left the
+bottom panels off the screen; the renderer's 2D camera, left at the old size,
+turned each strip scrolling into view upside down against the old height, which
+smeared the city as it scrolled; the region view would not scroll at the new
+size. Making the region view anew (`0x4E0E70` then `0x4E0D40`, as the game does
+when a city closes) fixed it too, but took over four seconds with the old picture
+on the screen. Resized, the region's tile layer makes a new, empty tile for each
+place in its grid (`0x7B6240`, `0x7B5EF0`) but leaves them marked as drawn, so
+whole tiles showed the sky behind the region until a scroll wrapped them round.
+
+The addresses are version 641's, so the change waits for the next start in any
+other version.
 
 ## Where the values come from
 

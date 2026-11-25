@@ -80,12 +80,13 @@ What the game does today, and the addresses behind it, is in
 - [ ] Window mode choice: Fullscreen, Borderless, Windowed. Radio buttons like
       the stock rows are fine; it does not have to be a dropdown. The choice is
       in the window and saved (Borderless as fullscreen at the desktop's size in
-      `SimCity 4.cfg`, and by name in the plugin's file); nothing turns a saved
-      Borderless into a borderless window at startup yet, which needs scvk to
-      read it and a way of its own for the game's renderers
-- [ ] Apply the screen size and window mode without a restart. The game's
-      canvas can leave and re-enter its video mode at runtime; its UI is laid
-      out for one size when each window is made
+      `SimCity 4.cfg`, and by name in the plugin's file). Renderers read it
+      through `include/OptionsAPIScreen.h`, which scvk does; still to see a
+      saved Borderless come up borderless at startup
+- [x] Apply the screen size and window mode without a restart, with a renderer
+      that offers `cIOptionsAPIScreenDriver` (2026-11-25: scvk, city and region
+      views at every size and mode down to 800x600, verified in game). Other
+      renderers keep the next start; scd3d11 could take up the same contract
 - [ ] Renderer choice, in this order: Vulkan, DirectX 11, Software, Legacy
       Hardware (the game's own DirectX 7). Radio buttons are fine here too. A
       renderer whose DLL is missing stays listed but greyed out, with the mod
@@ -96,8 +97,10 @@ What the game does today, and the addresses behind it, is in
       size). Done for the sliders, the checkboxes, the screen size (the
       desktop's) and the window mode (Borderless); the renderer is still to come
 - [ ] Changes that only take effect on the next start (renderer, likely the
-      resolution) say so in the menu. Done for the screen size, the window mode
-      and UI translucency
+      resolution) say so in the menu. Done for UI translucency, and for the
+      screen size and window mode when the renderer cannot change them live
+- [ ] The screen size dropdown's list, at 800x600 where it scrolls, draws its
+      scrollbar's background in magenta
 
 ### Compatibility
 

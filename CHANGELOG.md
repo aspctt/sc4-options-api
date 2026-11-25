@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new Graphic Options window, with sliders for Visual Effects, # of Cars/Sims, Shadows, Building Draw Speed, Texture Quality and City Detail and the stock checkboxes
 - Sliders have steps between Low, Medium and High, saved in `SC4OptionsAPI Preferences.ini` beside `SimCity 4.cfg`, which keeps the nearest stock level
 - Slider thumbs slide quickly from step to step instead of stopping between them
-- A screen size dropdown listing every size the display offers, and a Fullscreen, Borderless or Windowed choice, both taking effect at the next start
+- A screen size dropdown listing every size the display offers, and a Fullscreen, Borderless or Windowed choice
+- Screen size and window mode changes take effect at once with scvk, and at the next start with other renderers
+- `include/OptionsAPIScreen.h`, for renderers to read the window mode and change the screen while the game runs
 - The log lists the game's video preferences, and with `LogLevel=debug` every graphics setting and each level the game applies
 
 ### Fixed
