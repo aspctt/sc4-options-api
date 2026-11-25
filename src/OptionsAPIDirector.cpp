@@ -22,12 +22,15 @@
 #include "GraphicOptionsWindow.h"
 #include "GraphicsReport.h"
 #include "GraphicsRules.h"
+#include "LiveScreen.h"
 #include "Logger.h"
 #include "PreferencesReload.h"
 #include "SC4Version.h"
 #include "Settings.h"
 #include "UIScripts.h"
 #include "version.h"
+
+#include <OptionsAPIScreen.h>
 
 #include <cIGZApp.h>
 #include <cIGZCOM.h>
@@ -62,6 +65,13 @@ namespace optionsapi
 	{
 	public:
 		//// Public API
+
+		cOptionsAPIDirector(void)
+		{
+			// Renderers ask for the player's window mode through the game's COM, which
+			// learns a DLL's classes from its director as it loads the DLL
+			AddCls(GZCLSID_cOptionsAPIScreen, &GetScreenObject);
+		}
 
 		uint32_t GetDirectorID(void) const override
 		{
@@ -110,6 +120,9 @@ namespace optionsapi
 			}
 
 			LogGraphicsState(*sc4Application);
+
+			// Whether screen changes wait for the next start, which depends on the renderer
+			LogInfo("The renderer %s change the screen while the game runs.", CanApplyScreenLive() ? "can" : "cannot");
 			return true;
 		}
 

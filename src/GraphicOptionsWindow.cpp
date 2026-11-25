@@ -21,6 +21,7 @@
 
 #include "GraphicOptionsWindow.h"
 #include "GamePatch.h"
+#include "LiveScreen.h"
 #include "Logger.h"
 #include "OptionGroups.h"
 #include "OptionSteps.h"
@@ -123,6 +124,9 @@ namespace optionsapi
 			/** Puts every choice back to the plugin's defaults, without applying them yet. */
 			void ChooseDefaults(void);
 
+			/** Whether the chosen screen size or window mode differs from the saved one. */
+			bool IsScreenChanged(SC4VideoPreferences const& saved) const;
+
 			/** Applies the choices, or first says which of them wait for the next start. */
 			void Accept(void);
 
@@ -181,6 +185,10 @@ namespace optionsapi
 		constexpr uint32_t PANEL_ID = 0x7D3E5A11;
 		constexpr uint32_t NOTICE_ID = 0x7D3E5A13;
 		constexpr uint32_t NOTICE_ACCEPT_BUTTON_ID = 0x7D3E5A14;
+		constexpr uint32_t NOTICE_TEXT_ID = 0x7D3E5A15;
+
+		// The notice when only UI translucency waits, the screen changing at once
+		constexpr char const* TRANSLUCENCY_NOTICE = "UI translucency changes take effect the next time you start the game.";
 		constexpr uint32_t ACCEPT_BUTTON_ID = 0x7D3E5A20;
 		constexpr uint32_t CANCEL_BUTTON_ID = 0x7D3E5A21;
 		constexpr uint32_t DEFAULT_SETTINGS_BUTTON_ID = 0x7D3E5A22;
@@ -320,7 +328,7 @@ namespace optionsapi
    <CHILDREN>
       <LEGACY clsid=GZWinBMP iid=IGZWinBMP area=(17,12,283,86) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes image={1abe787d,14416240} imagerect=(12,32,180,180) notify=no transparentbkg=no edgeimage=yes >
       <CHILDREN>
-         <LEGACY clsid=GZWinText iid=IGZWinText area=(0,0,266,74) fillcolor=(0,0,0) caption="Screen size, window mode and UI translucency changes take effect the next time you start the game." winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=yes opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText id=0x7d3e5a15 area=(0,0,266,74) fillcolor=(0,0,0) caption="Screen size, window mode and UI translucency changes take effect the next time you start the game." winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=yes opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
       </CHILDREN>
       <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(141,90,291,120) fillcolor=(156,178,194) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=yes winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) style=nofill >
       <CHILDREN>
@@ -959,6 +967,11 @@ namespace optionsapi
 		ChooseWindowMode(DEFAULT_WINDOW_MODE);
 	}
 
+	bool cGraphicOptionsWinProc::IsScreenChanged(SC4VideoPreferences const& saved) const
+	{
+		return chosenPreferences.width != saved.width || chosenPreferences.height != saved.height || chosenPreferences.bFullScreen != saved.bFullScreen || chosenWindowMode != GetWindowMode(saved.bFullScreen != 0);
+	}
+
 	void cGraphicOptionsWinProc::Accept(void)
 	{
 		SC4Preferences* const preferences = application->GetPreferences();
@@ -968,12 +981,13 @@ namespace optionsapi
 			return;
 		}
 
-		// The screen and UI translucency only change at the next start, so say so first, as
-		// the stock window does for the choices of its own that wait (0x792C2A)
+		// UI translucency only changes at the next start, and the screen too unless the
+		// renderer can change it now, so say so first, as the stock window does for the
+		// choices of its own that wait (0x792C2A)
 		SC4VideoPreferences const& saved = preferences->videoPreferences;
-		bool const isScreenChanged = chosenPreferences.width != saved.width || chosenPreferences.height != saved.height || chosenPreferences.bFullScreen != saved.bFullScreen || chosenWindowMode != GetWindowMode(saved.bFullScreen != 0);
-		bool const isRestartNeeded = isScreenChanged || chosenPreferences.bTranslucency != saved.bTranslucency;
-		if (!isRestartNeeded)
+		bool const isScreenWaiting = IsScreenChanged(saved) && !CanApplyScreenLive();
+		bool const isTranslucencyWaiting = chosenPreferences.bTranslucency != saved.bTranslucency;
+		if (!isScreenWaiting && !isTranslucencyWaiting)
 		{
 			ApplyAndClose();
 			return;
@@ -985,6 +999,13 @@ namespace optionsapi
 		{
 			ApplyAndClose();
 			return;
+		}
+
+		// The script's text names all three, for a renderer that changes nothing live
+		cIGZWin* const noticeText = notice->GetChildWindowFromIDRecursive(NOTICE_TEXT_ID);
+		if (!isScreenWaiting && noticeText != nullptr)
+		{
+			noticeText->SetCaption(cRZBaseString(TRANSLUCENCY_NOTICE));
 		}
 
 		panel->HideWindow();
@@ -1010,6 +1031,7 @@ namespace optionsapi
 
 		// Keep the choices: the levels and the screen where the game saves them, the steps
 		// and the window mode beside them
+		bool const isScreenChanged = IsScreenChanged(preferences->videoPreferences);
 		preferences->videoPreferences = chosenPreferences;
 		for (OptionControl const& slider : SLIDERS)
 		{
@@ -1037,6 +1059,13 @@ namespace optionsapi
 		LogInfo("Graphic Options accepted: visual effects %u, cars and Sims %u, shadows %u, building draw speed %u, texture quality %u, city detail %u.", chosenSteps[OPTION_GROUP_VISUAL_EFFECTS], chosenSteps[OPTION_GROUP_CARS_SIMS], chosenSteps[OPTION_GROUP_SHADOWS], chosenSteps[OPTION_GROUP_BUILDING_LOADER_SPEED], chosenSteps[OPTION_GROUP_TEXTURE_QUALITY], chosenSteps[OPTION_GROUP_CITY_DETAIL]);
 		LogInfo("Graphic Options screen: %ux%u, %s.", chosenPreferences.width, chosenPreferences.height, WindowModeName(chosenWindowMode));
 		LogInfo("Graphic Options switches: clouds and fog %u, waves %u, UI translucency %u, color cursor %u, variable speed automata %u.", PreferenceLevel(chosenPreferences, OPTION_GROUP_CLOUDS_FOG), PreferenceLevel(chosenPreferences, OPTION_GROUP_WAVES), PreferenceLevel(chosenPreferences, OPTION_GROUP_TRANSLUCENCY), PreferenceLevel(chosenPreferences, OPTION_GROUP_CURSOR), PreferenceLevel(chosenPreferences, OPTION_GROUP_VARIABLE_SPEED_AUTOMATA));
+
+		// The screen changes once this window has closed, when the renderer can change it
+		// while the game runs; otherwise it was saved for the next start, as the notice said
+		if (isScreenChanged && ApplyScreenLive(window->GetWindowManager(), { chosenPreferences.width, chosenPreferences.height }, chosenWindowMode))
+		{
+			LogInfo("Graphic Options: the screen changes to %ux%u %s now.", chosenPreferences.width, chosenPreferences.height, WindowModeName(chosenWindowMode));
+		}
 
 		Close();
 	}
