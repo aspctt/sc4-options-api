@@ -47,7 +47,8 @@ What the game does today, and the addresses behind it, is in
 - [x] Open the plugin's own window in its place by replacing that one slot, with
       its script carried in the DLL (2026-11-22: a placeholder window with a Close
       button, verified in the region view)
-- [ ] Try the window from the city view's toolbar too
+- [x] Try the window from the city view's toolbar too (2026-11-26, verified in
+      game)
 - [x] Sliders for Visual Effects, # of Cars/Sims, Shadows, Building Draw Speed,
       Texture Quality and City Detail, in ten steps from Low to High. Low sits
       at step 0, Medium at 5 and High at 10, each with its exact values from
@@ -110,19 +111,24 @@ What the game does today, and the addresses behind it, is in
 
 ### Compatibility
 
-- [ ] sc4-graphics-options: with this plugin installed, none of its settings
-      may take effect. It writes the video preferences and inserts `-Intro:off`
-      in `PreFrameWorkInit`, hooks window creation for borderless, patches the
-      DirectX 7 colour depth (0x887738), sets pausing on focus loss, and sets
-      render properties in `PostAppInit` for ForceDrawOnScroll. Find a way to
-      keep all of that from happening (stop its director from hooking the
-      framework, or undo each change after it), then decide whether the
-      packages should also be marked incompatible
-- [ ] Launch options `-r`, `-w`, `-f`, `-d` and scvk's and scd3d11's own keep
-      working for a single launch
+- [ ] Launch options `-r`, `-w`, `-f`, `-d` and scvk's and scd3d11's own win
+      over the saved settings for that launch, and never replace them. Today
+      `-r`, `-w` and `-f` write the size, depth and fullscreen flag into the
+      preferences (`0x44EED0`), and SavePreferences (`0x44BDB0`) saves the
+      whole block, so a launch's screen becomes the saved one. A `-w` launch
+      also loses a saved Borderless, and with `-f` the plugin still answers
+      Borderless
 - [x] Options saved with `-UserDir` survive a restart (2026-11-24: the game read
       `SimCity 4.cfg` before it knew the folder; the plugin reads it again while
       it loads and puts the launch options back on top, verified in game)
+- [ ] sc4-graphics-options, last before the release: with this plugin installed,
+      none of its settings may take effect. It writes the video preferences and
+      inserts `-Intro:off` in `PreFrameWorkInit`, hooks window creation for
+      borderless, patches the DirectX 7 colour depth (0x887738), sets pausing
+      on focus loss, and sets render properties in `PostAppInit` for
+      ForceDrawOnScroll. Find a way to keep all of that from happening (stop
+      its director from hooking the framework, or undo each change after it),
+      then decide whether the packages should also be marked incompatible
 - [ ] Release 0.1.0 with a README for players
 
 ## Phase 2: Play options
