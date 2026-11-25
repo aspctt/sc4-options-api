@@ -82,12 +82,14 @@ What the game does today, and the addresses behind it, is in
       (2026-11-24: every 32-bit size from 800x600, 21 on the development PC,
       which the list shows without scrolling; saved in `SimCity 4.cfg` for the
       next start)
-- [ ] Window mode choice: Fullscreen, Borderless, Windowed. Radio buttons like
+- [x] Window mode choice: Fullscreen, Borderless, Windowed. Radio buttons like
       the stock rows are fine; it does not have to be a dropdown. The choice is
       in the window and saved (Borderless as fullscreen at the desktop's size in
       `SimCity 4.cfg`, and by name in the plugin's file). Renderers read it
-      through `include/OptionsAPIScreen.h`, which scvk does; still to see a
-      saved Borderless come up borderless at startup
+      through `include/OptionsAPIScreen.h`, which scvk does (2026-11-26: a saved
+      Borderless and a saved 1920x1080 window both come back at the next start
+      with scvk, verified in game with sc4-graphics-options disabled, since it
+      rewrites the screen after this plugin loads)
 - [x] Apply the screen size and window mode without a restart, with a renderer
       that offers `cIOptionsAPIScreenDriver` (2026-11-25: scvk, city and region
       views at every size and mode down to 800x600, verified in game). Other
