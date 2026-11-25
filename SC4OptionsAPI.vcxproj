@@ -121,6 +121,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\DropdownLists.cpp" />
     <ClCompile Include="src\GamePatch.cpp" />
     <ClCompile Include="src\GraphicOptionsWindow.cpp" />
     <ClCompile Include="src\GraphicsReport.cpp" />
@@ -158,6 +159,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\OptionsAPIScreen.h" />
+    <ClInclude Include="src\DropdownLists.h" />
     <ClInclude Include="src\GamePatch.h" />
     <ClInclude Include="src\GraphicOptionsWindow.h" />
     <ClInclude Include="src\GraphicsReport.h" />

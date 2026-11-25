@@ -230,6 +230,29 @@ closes when the renderer can change the screen (see below), otherwise at the
 next start, which the notice then says. Accept keeps the colour depth at 32
 bits.
 
+**Dropdown lists.** A dropdown opens its choices as a list box of its own
+(`cGZWinListBox`, window table `0xAE1780`, ID `0x53430D99`, made at `0x9CF3C8`). A
+list too long for the room below the dropdown shrinks to fit and turns on its
+scrollbar (`0x9C900F`, slot `+0x288` at `0x9C993A`), as the screen size list does
+at 800x600. Two things were wrong there, with every renderer, the stock DirectX
+one too:
+
+- The scrollbar (`cGZWinScrollbar`, table `0xAE0810`) draws the stock image
+  `0x46A006B0`/`0x46A006A6`, twelve 16 px cells whose track and corners are magenta,
+  into the list's own buffer, and the game showed that buffer opaque. scvk counted
+  3368 magenta pixels in it, exactly the image's. The plugin replaces slot `+0x288`
+  for these lists: after the game's own call it sets `WinFlag_PrivateBufferTrans`
+  (`0x20000`), and the game then shows the buffer with the magenta seen through.
+- Neither the list box nor its scrollbar takes the mouse wheel: the window function
+  for it (message 14, from `0x99CCF0`, slot `+0x22C`) is `0x938789`, which returns
+  false, in both tables. The plugin replaces it in both, for these lists only, and
+  moves the first row shown by one per notch (`0x9CDC23` reads it, `0x9C8DD1` keeps
+  it in range, moves the thumb and redraws). The game sends 300 per notch, not
+  Windows' 120; scaled to Windows' three lines a notch moved seven rows.
+
+Seen in game on 2026-11-26: no magenta, and one row per notch over the rows and
+over the scrollbar. Every other list box and scrollbar keeps its table untouched.
+
 **Saving.** `SimCity 4.cfg` keeps each row's nearest stock level (steps 0 to 2
 Low, 3 to 7 Medium, 8 to 10 High), so the game, other plugins and a game without
 this one read it as before. The step itself goes in `SC4OptionsAPI

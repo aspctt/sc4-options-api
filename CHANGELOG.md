@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sliders have steps between Low, Medium and High, saved in `SC4OptionsAPI Preferences.ini` beside `SimCity 4.cfg`, which keeps the nearest stock level
 - Slider thumbs slide quickly from step to step instead of stopping between them
 - A screen size dropdown listing every size the display offers, and a Fullscreen, Borderless or Windowed choice
+- Dropdown lists scroll with the mouse wheel, one row per notch, and a scrolling list's scrollbar no longer has a magenta background
 - Screen size and window mode changes take effect at once with scvk, and at the next start with other renderers
 - `include/OptionsAPIScreen.h`, for renderers to read the window mode and change the screen while the game runs
 - The log lists the game's video preferences, and with `LogLevel=debug` every graphics setting and each level the game applies

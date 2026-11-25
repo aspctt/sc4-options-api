@@ -20,6 +20,7 @@
 //// Dependencies
 
 #include "GraphicOptionsWindow.h"
+#include "DropdownLists.h"
 #include "GamePatch.h"
 #include "LiveScreen.h"
 #include "Logger.h"
@@ -1134,6 +1135,10 @@ namespace optionsapi
 				AddSteppedSlider(slider.controlId);
 			}
 		}
+
+		// The screen size dropdown's list scrolls at small screen sizes. Without the patches
+		// it still works, with its scrollbar's gutter magenta and no wheel.
+		InstallDropdownLists();
 
 		isInstalled = true;
 		return true;

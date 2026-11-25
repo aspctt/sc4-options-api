@@ -99,8 +99,10 @@ What the game does today, and the addresses behind it, is in
 - [ ] Changes that only take effect on the next start (renderer, likely the
       resolution) say so in the menu. Done for UI translucency, and for the
       screen size and window mode when the renderer cannot change them live
-- [ ] The screen size dropdown's list, at 800x600 where it scrolls, draws its
-      scrollbar's background in magenta
+- [x] The screen size dropdown's list, at 800x600 where it scrolls, drew its
+      scrollbar's background in magenta, with every renderer, and did not take
+      the mouse wheel (2026-11-26: both fixed for every dropdown's list, one row
+      per notch, verified in game)
 
 ### Compatibility
 
