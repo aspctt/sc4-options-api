@@ -66,6 +66,9 @@ namespace optionsapi
 	 */
 	std::vector<ScreenSize> ListScreenSizes(void);
 
+	/** Whether Windows lists a mode of that size and colour depth for the main display. */
+	bool IsDisplayModeListed(ScreenSize size, uint32_t colourDepth);
+
 	/** The main display's desktop size, also while the game has it at another size. */
 	ScreenSize DesktopScreenSize(void);
 

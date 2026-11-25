@@ -20,6 +20,7 @@
 //// Dependencies
 
 #include "ScreenOptions.h"
+#include "ColourDepth.h"
 #include "Logger.h"
 #include "PreferencesFile.h"
 
@@ -44,10 +45,6 @@ namespace optionsapi
 
 		// Room for a mode's name. A longer value is cut short and matches no mode.
 		constexpr size_t WINDOW_MODE_TEXT_CAPACITY = 32;
-
-		// Every renderer the plugin offers runs at 32-bit colour (see docs/roadmap.md), so
-		// only those sizes are listed; most displays list each size at 8, 16 and 32 bits.
-		constexpr DWORD COLOUR_DEPTH = 32;
 
 		// The game's smallest stock size. Its menus are laid out for 800 by 600 and do not
 		// fit a smaller screen.
@@ -106,7 +103,9 @@ namespace optionsapi
 		std::vector<ScreenSize> sizes;
 
 		// Windows lists each size once per colour depth and refresh rate, so the sizes are
-		// sorted and the repeats dropped after
+		// sorted and the repeats dropped after. Only those at the depth the game runs at
+		// (ColourDepth.h) are listed, for a display that lists others too; the development
+		// PC's lists 32 bits alone (2026-11-26).
 		DEVMODEW mode{};
 		mode.dmSize = sizeof(mode);
 		for (DWORD modeIndex = 0; EnumDisplaySettingsW(nullptr, modeIndex, &mode); ++modeIndex)
@@ -121,6 +120,21 @@ namespace optionsapi
 		std::sort(sizes.begin(), sizes.end(), IsSmallerSize);
 		sizes.erase(std::unique(sizes.begin(), sizes.end(), IsSameSize), sizes.end());
 		return sizes;
+	}
+
+	bool IsDisplayModeListed(ScreenSize size, uint32_t colourDepth)
+	{
+		DEVMODEW mode{};
+		mode.dmSize = sizeof(mode);
+		for (DWORD modeIndex = 0; EnumDisplaySettingsW(nullptr, modeIndex, &mode); ++modeIndex)
+		{
+			if (mode.dmPelsWidth == size.width && mode.dmPelsHeight == size.height && mode.dmBitsPerPel == colourDepth)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	ScreenSize DesktopScreenSize(void)

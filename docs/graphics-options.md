@@ -295,6 +295,33 @@ fresh default copy and only copies it over the preferences when that worked, and
 `-f` set and the launch options only assign values. `GetAppPreferencesFilePath`
 fills in the right path at that point but returns false all the same.
 
+**Colour depth.** The plugin sets the saved depth to 32 in `OnStart`, after the
+`-UserDir` reload, and again on Accept (`ColourDepth.cpp`). Only a launch with
+`-r` asking for 16 (`-r1920x1080x16`) keeps 16 bits, for that start: the plugin
+reads the switch as the game does (`0x44F1C6`, `IsSwitchPresent('r')` then
+`%ux%ux%u`), so a value the game would not take whole asks for no depth. The game
+saves that 16 in `SimCity 4.cfg`, and the next start without it goes back to 32.
+What each renderer makes of the depth:
+
+| Renderer | Depth |
+|---|---|
+| scvk, scd3d11 | Their own choice, 32 bits |
+| Software | Lists only the modes at the desktop's depth (`0x8F4270`), so 32 matches them and 16 would match none and fall back. Fullscreen changes only the size (`0x8F3340`, `DM_PELSWIDTH \| DM_PELSHEIGHT`), and it draws into a 16-bit DIB of its own whatever the screen, so it never shows more than 16 bits |
+| DirectX 7 | Fullscreen always set a 16-bit display mode: its context setup (`0x8876C0`) pushes 16 at `0x887737` whatever was asked, and the context hands it to `IDirectDraw7::SetDisplayMode` when fullscreen (`0x88BFC0`). The plugin changes that push to 32, except on a 16-bit start. A window takes the desktop's depth |
+
+So neither the stock menu's 32-bit choice nor `-r` gave a 32-bit fullscreen with
+DirectX 7. sc4-graphics-options patches the same push; when it already has, the
+plugin logs that and leaves it. Seen in game on 2026-11-26, DirectX 7 fullscreen
+at 1920x1080: with the patch, no 16-bit banding.
+
+A 16-bit fullscreen start needs Windows to list a 16-bit mode at that size: the
+game's fullscreen wants the exact size and depth among its renderer's modes
+(`0x98E1F0`), and otherwise steps the size down until the start fails (`0x98E290`).
+The DirectX 7 driver lists what DirectDraw enumerates (`0x8882F0` keeps each
+mode's `dwRGBBitCount`). The development PC's Windows lists 32 bits alone, and
+`-r1920x1080x16 -f` with DirectX 7 closed the game during startup without a
+message. The plugin then logs a warning naming the size.
+
 **Window modes.** `SimCity 4.cfg` has a fullscreen flag and a size, nothing for a
 borderless window. The plugin saves Borderless as fullscreen at the desktop's
 size, which a game without it falls back to, and its name in `SC4OptionsAPI

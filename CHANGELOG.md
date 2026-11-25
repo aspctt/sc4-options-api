@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `include/OptionsAPIScreen.h`, for renderers to read the window mode and change the screen while the game runs
 - The log lists the game's video preferences, and with `LogLevel=debug` every graphics setting and each level the game applies
 
+### Changed
+
+- The game always runs at 32-bit colour, over a 16-bit choice saved by the stock menu; only `-r` with a depth of 16, such as `-r1920x1080x16`, keeps 16-bit for that start, and the log warns when Windows has no 16-bit mode for it
+
 ### Fixed
 
+- The game's DirectX 7 renderer ran fullscreen at 16-bit colour whatever was chosen; it now runs at 32-bit
 - With `-UserDir`, the game read `SimCity 4.cfg` before it knew the folder, so every start reset the options to first-start defaults and saved them over the folder's own

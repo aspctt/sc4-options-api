@@ -20,6 +20,7 @@
 //// Dependencies
 
 #include "GraphicOptionsWindow.h"
+#include "ColourDepth.h"
 #include "DropdownLists.h"
 #include "GamePatch.h"
 #include "LiveScreen.h"
@@ -239,11 +240,6 @@ namespace optionsapi
 		// A command message's first value when a dropdown's selection changed, with the
 		// dropdown's ID as the second; the selection itself has to be asked for (0x9CF071)
 		constexpr uint32_t SELECTION_CHANGED = cIGZWinCombo::tComboWinProcCommands::SelectionChanged;
-
-		// The colour depth saved with a screen size. Every renderer the plugin offers runs at
-		// 32 bits; 0 asks the game for the desktop's depth (0x44CE40), which is as good.
-		constexpr uint32_t COLOUR_DEPTH = 32;
-		constexpr uint32_t DESKTOP_COLOUR_DEPTH = 0;
 
 		// Room for a size written out, such as 15360x8640
 		constexpr size_t SCREEN_SIZE_TEXT_CAPACITY = 32;
@@ -1022,13 +1018,9 @@ namespace optionsapi
 			return;
 		}
 
-		// Keep 32-bit colour, which the screen sizes are listed at, unless the game is to take
-		// the desktop's depth
-		if (chosenPreferences.bitDepth != COLOUR_DEPTH && chosenPreferences.bitDepth != DESKTOP_COLOUR_DEPTH)
-		{
-			LogInfo("Graphic Options: the colour depth goes from %u to %u bits.", chosenPreferences.bitDepth, COLOUR_DEPTH);
-			chosenPreferences.bitDepth = COLOUR_DEPTH;
-		}
+		// Keep 32-bit colour, which the screen sizes are listed at, over whatever Default
+		// Settings or the start left
+		KeepColourDepth(chosenPreferences);
 
 		// Keep the choices: the levels and the screen where the game saves them, the steps
 		// and the window mode beside them

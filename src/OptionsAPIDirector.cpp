@@ -19,6 +19,7 @@
 
 //// Dependencies
 
+#include "ColourDepth.h"
 #include "GraphicOptionsWindow.h"
 #include "GraphicsReport.h"
 #include "GraphicsRules.h"
@@ -87,6 +88,7 @@ namespace optionsapi
 			// Before anything reads the preferences: the game asks for its screen and checks
 			// for a first start from them soon after the plugins load
 			ReloadPreferencesFromUserFolder();
+			InstallColourDepth();
 
 			InstallGraphicsRules();
 

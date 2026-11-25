@@ -70,8 +70,12 @@ What the game does today, and the addresses behind it, is in
       still to see in game what `shadowQuality` 1, 2 and 4 look like
 - [x] Keep the Clouds/Fog, Waves, UI Translucency, Color Cursor and Variable
       Speed Automata checkboxes
-- [ ] No Color Quality row; keep every renderer at 32-bit, as scvk's
-      `ColourDepth.cpp` does for itself, including when `-r` asks for 16
+- [x] No Color Quality row; keep every renderer at 32-bit, as scvk's
+      `ColourDepth.cpp` does for itself. Only `-r` asking for 16 keeps 16 bits,
+      for that start (2026-11-26: the saved depth is 32 otherwise, and DirectX
+      7's fullscreen, which was always 16-bit, is patched to 32, verified in game
+      without banding. A 16-bit fullscreen start needs a 16-bit mode Windows
+      lists; without one the log warns)
 - [x] Resolution dropdown listing every mode Windows reports for the display.
       A dropdown here because the list is long and differs on every PC
       (2026-11-24: every 32-bit size from 800x600, 21 on the development PC,
