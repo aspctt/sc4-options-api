@@ -155,8 +155,10 @@ namespace optionsapi
 		// here, once per process like the choice it answers
 		cOptionsAPIRenderer rendererObject;
 
-		// Whether the DirectX slot is claimed, decided once as the game loads the plugin
+		// Whether Legacy Hardware was saved, and whether the DirectX slot is claimed for it,
+		// both decided once as the game loads the plugin
 		bool isClaimDecided = false;
+		bool isLegacyHardwareSaved = false;
 		bool isClaimed = false;
 
 		// The chosen renderer, resolved once the plugins are loaded and changed by a save
@@ -277,6 +279,27 @@ namespace optionsapi
 			}
 		}
 
+		/** Decides once whether Legacy Hardware was saved and whether its slot is claimed. */
+		void DecideClaim(void)
+		{
+			if (isClaimDecided)
+			{
+				return;
+			}
+
+			// The log is not open yet as the game loads the plugin, so the decision is logged
+			// with the request
+			isClaimDecided = true;
+			OptionsAPIRenderer saved = OptionsAPIRenderer::None;
+			isLegacyHardwareSaved = ReadSavedRenderer(saved) && saved == OptionsAPIRenderer::LegacyHardware && IsGameDirectXFactoryKnown();
+
+			// A -d launch leaves every slot to the game and the renderers, as they would be
+			// without the plugin. With the claim, -d:DirectX would start the game's DirectX 7
+			// in place of the scd3d11 or scvk it names. The game has read its command line
+			// before it loads any plugin, and the framework is known once InitializeCOM ran.
+			isClaimed = isLegacyHardwareSaved && !HasDriverLaunchOption();
+		}
+
 		/** The saved renderer when it can start, else the default. */
 		OptionsAPIRenderer ResolveChosenRenderer(void)
 		{
@@ -288,14 +311,16 @@ namespace optionsapi
 			}
 
 			// A saved Legacy Hardware only gets the game's own driver through the claim,
-			// which was made or not as the plugin loaded
+			// decided as the plugin loaded. A -d launch goes without the claim but keeps the
+			// choice, which the window shows and the next start asks for.
 			OptionsAPIRenderer saved = OptionsAPIRenderer::None;
 			if (!ReadSavedRenderer(saved))
 			{
 				return DefaultRenderer();
 			}
 
-			bool const isSavedStartable = (saved == OptionsAPIRenderer::LegacyHardware) ? IsDirectXSlotClaimed() : IsRendererOffered(saved);
+			DecideClaim();
+			bool const isSavedStartable = (saved == OptionsAPIRenderer::LegacyHardware) ? isLegacyHardwareSaved : IsRendererOffered(saved);
 			if (isSavedStartable)
 			{
 				return saved;
@@ -401,16 +426,7 @@ namespace optionsapi
 
 	bool IsDirectXSlotClaimed(void)
 	{
-		if (isClaimDecided)
-		{
-			return isClaimed;
-		}
-
-		// The log is not open yet as the game loads the plugin, so the decision is logged
-		// with the request
-		isClaimDecided = true;
-		OptionsAPIRenderer saved = OptionsAPIRenderer::None;
-		isClaimed = ReadSavedRenderer(saved) && saved == OptionsAPIRenderer::LegacyHardware && IsGameDirectXFactoryKnown();
+		DecideClaim();
 		return isClaimed;
 	}
 

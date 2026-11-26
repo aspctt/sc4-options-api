@@ -151,10 +151,13 @@ What the game does today, and the addresses behind it, is in
       `-f` or `-r` gives an exclusive fullscreen over a saved Borderless
       (2026-11-26: `-r1280x720`, `-d:Software`, `-r -f` and `-r -w` each
       started as asked and left Borderless 2560x1440 saved, verified in game)
-- [ ] scvk's and scd3d11's own launch options keep winning for their launch
-      once the renderer choice is in (any `-d` leaves the renderer to the game
-      and the renderers for its launch, so `-d:Vulkan` does; not yet tried in
-      game)
+- [x] scvk's and scd3d11's own launch options keep winning for their launch
+      once the renderer choice is in: any `-d` leaves the renderer to the game
+      and the renderers for its launch, makes no Legacy Hardware claim on the
+      DirectX slot, and leaves the saved screen alone (2026-11-27: with Legacy
+      Hardware saved, `-d:Vulkan` drew with scvk and `-d:DirectX` with scd3d11,
+      and Legacy Hardware stayed saved, as did Borderless 2560x1440 under
+      `-d:DirectX`, verified in game)
 - [ ] scd3d11 reads the window mode (`include/OptionsAPIScreen.h`) and the
       renderer (`include/OptionsAPIRenderer.h`): today it makes a fullscreen
       window for Borderless, which goes black on alt-tab, shows a dialog that it

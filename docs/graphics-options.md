@@ -419,9 +419,12 @@ claims its slot as it loads, below), so a saved screen past the limit moves to
 the largest size the display offers that fits, of the desktop's shape where there
 is one, before `0x44CE40` hands the screen to the graphic system. A saved
 Borderless counts at the desktop's size and becomes Fullscreen. In `PostAppInit`
-the same check runs for the renderer the next start asks for, and the result is
+the same check runs for the renderer this start asked for, and the result is
 saved at once; that covers a first start on a larger desktop with DirectX 7 as
-the default (next paragraph).
+the default (next paragraph). A `-d` launch asked for none, so there it goes by
+the renderer drawing and leaves a saved Legacy Hardware's screen to its next
+start's `OnStart`; checked against the saved choice, `-d:DirectX` with scd3d11
+drawing had made a saved Borderless 2560x1440 Fullscreen 1920x1080.
 
 **First start.** With no `SimCity 4.cfg` the game starts from its defaults
 (`0x449070`: first-time flag set, fullscreen 1024x768) and, once the screen is up,
@@ -526,7 +529,9 @@ No renderer leaves the DirectX slot to the game, so for Legacy Hardware the plug
 claims it itself at `0xFFFFFFFF`, with the game's own factory (`0x886700`, checked
 for its `PUSH 0x2E0` first) behind it. It decides that in `EnumClassObjects`,
 from the saved choice: plugins load inside the game's PreFrameWorkInit once
-`-UserDir` is known, so the plugin's file can be read there. The renderers' DLLs
+`-UserDir` is known, so the plugin's file can be read there. A `-d` launch makes
+no claim, so `-d:DirectX` gets scd3d11 or scvk as it would without the plugin,
+and the saved Legacy Hardware waits for the next start. The renderers' DLLs
 are looked for by their release names once every plugin is loaded, which is also
 when a saved choice is checked; one that cannot start falls back to the default
 for that start and stays saved. A DLL the game does not load, such as one whose

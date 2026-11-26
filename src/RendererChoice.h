@@ -85,7 +85,8 @@ namespace optionsapi
 	/**
 	 * Whether the plugin claims the game's DirectX slot for Legacy Hardware. Decided once,
 	 * from the saved choice, the first time it is asked, which the director does as the
-	 * game loads the plugin: the game's COM only learns a DLL's classes then.
+	 * game loads the plugin: the game's COM only learns a DLL's classes then. A -d launch
+	 * never claims it.
 	 */
 	bool IsDirectXSlotClaimed(void);
 

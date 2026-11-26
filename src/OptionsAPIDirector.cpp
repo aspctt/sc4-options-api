@@ -194,10 +194,11 @@ namespace optionsapi
 			LogInfo("The renderer %s change the screen while the game runs.", CanApplyScreenLive() ? "can" : "cannot");
 
 			// The renderer drawing is only known from here on: a first start takes the
-			// desktop's size once the renderer starts at it, and a saved screen the next
-			// start's renderer cannot start at, such as Borderless on a desktop past DirectX
-			// 7's limit, becomes one it can. Saved now, so a crash before the game quits
-			// cannot leave the old one behind.
+			// desktop's size once the renderer starts at it, and a saved screen the
+			// renderer cannot start at, such as Borderless on a desktop past DirectX 7's
+			// limit, becomes one it can. Saved now, so a crash before the game quits cannot
+			// leave the old one behind. A -d launch goes by the renderer drawing and leaves
+			// the saved screen to the saved choice: its next start checks it in OnStart.
 			LogRunningDriver();
 
 			// Without scvk or scd3d11, say once that a modern renderer is worth installing
@@ -213,7 +214,7 @@ namespace optionsapi
 			// its last Release left behind, so its answer is not read
 			SC4VideoPreferences& video = preferences->videoPreferences;
 			bool const isFirstStartFinished = FinishFirstStartScreen(video);
-			bool const isSizeKept = KeepSupportedScreenSize(video, GetChosenRenderer());
+			bool const isSizeKept = KeepSupportedScreenSize(video, GetRequestedRenderer());
 			if (isFirstStartFinished || isSizeKept)
 			{
 				sc4Application->SavePreferences();
