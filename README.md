@@ -41,9 +41,9 @@ Arts Inc. or Maxis.
 
 **Early development.** The `.sgr` files are no longer needed. The Graphic
 Options button opens the plugin's own window, with sliders for the quality
-settings, the stock checkboxes, a screen size dropdown and a window mode choice.
-With scvk the size and mode change at once; with other renderers they take
-effect at the next start. The renderer choice comes next.
+settings, the stock checkboxes, a screen size dropdown, a window mode choice and
+a renderer choice. With scvk the size and mode change at once; with other
+renderers they take effect at the next start, as a renderer change always does.
 
 | Area | Status |
 |---|---|

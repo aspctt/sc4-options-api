@@ -23,6 +23,7 @@
 
 #include "ScreenOptions.h"
 
+#include <OptionsAPIRenderer.h>
 #include <SC4VideoPreferences.h>
 
 #include <stdint.h>
@@ -30,12 +31,13 @@
 class cIGZUnknown;
 
 /**
- * The renderer drawing the game, and the screen sizes it can start at.
+ * The renderer drawing the game, and the screen sizes a renderer can start at.
  *
  * The game picks its driver by class ID, from three slots: DirectX, OpenGL and Software.
  * Plugins take those slots over: scvk the OpenGL one, and the DirectX one too so that it
  * draws without any other setup, handing that one back to the game's DirectX 7 when Vulkan
- * is missing; scd3d11 the DirectX one. So only the driver in use says which renderer draws.
+ * is missing; scd3d11 the DirectX one. So only the driver in use says which renderer draws;
+ * the one the player chose for the next start is in RendererChoice.h.
  *
  * The game's own DirectX 7 closes without a message at a screen wider or taller than 2048,
  * unless a DirectX wrapper such as dgVoodoo 2 or DxWrapper stands in for DirectX. A wrapper
@@ -58,6 +60,9 @@ namespace optionsapi
 	 */
 	cIGZUnknown* GetRunningDriver(void);
 
+	/** Logs which DLL the driver drawing comes from, which says which renderer it is. */
+	void LogRunningDriver(void);
+
 	/**
 	 * Whether the renderer drawing the game is the game's own DirectX 7 without a DirectX
 	 * wrapper, so that it only starts at sizes up to DIRECTX7_LARGEST_SIDE. False before
@@ -69,15 +74,22 @@ namespace optionsapi
 	bool IsScreenSizeSupported(ScreenSize size);
 
 	/**
-	 * The largest size the display offers that the renderer drawing the game starts at,
-	 * of the desktop's shape where the display has one, so the picture is not stretched.
+	 * Whether a renderer starts at a screen of this size: Legacy Hardware up to the game's
+	 * DirectX 7 limit without a wrapper, the others at any. None, when the plugin asked for
+	 * no renderer, goes by the one drawing.
 	 */
-	ScreenSize LargestSupportedScreenSize(void);
+	bool CanRendererStartAt(OptionsAPIRenderer renderer, ScreenSize size);
 
 	/**
-	 * Moves a size the renderer cannot start at to the largest one it can, so the next
-	 * start does not close the game. A saved borderless window counts at the desktop's
-	 * size and becomes fullscreen. Returns whether the size moved.
+	 * The largest size the display offers that a renderer starts at, of the desktop's
+	 * shape where the display has one, so the picture is not stretched.
 	 */
-	bool KeepSupportedScreenSize(SC4VideoPreferences& video);
+	ScreenSize LargestScreenSizeFor(OptionsAPIRenderer renderer);
+
+	/**
+	 * Moves a size the renderer cannot start at to the largest one it can, so its start
+	 * does not close the game. A saved borderless window counts at the desktop's size and
+	 * becomes fullscreen. Returns whether the size moved.
+	 */
+	bool KeepSupportedScreenSize(SC4VideoPreferences& video, OptionsAPIRenderer renderer);
 }

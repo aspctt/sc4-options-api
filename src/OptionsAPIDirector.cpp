@@ -28,12 +28,14 @@
 #include "Logger.h"
 #include "PreferencesReload.h"
 #include "Renderer.h"
+#include "RendererChoice.h"
 #include "SC4Version.h"
 #include "ScreenOptions.h"
 #include "Settings.h"
 #include "UIScripts.h"
 #include "version.h"
 
+#include <OptionsAPIRenderer.h>
 #include <OptionsAPIScreen.h>
 
 #include <cIGZApp.h>
@@ -75,14 +77,37 @@ namespace optionsapi
 
 		cOptionsAPIDirector(void)
 		{
-			// Renderers ask for the player's window mode through the game's COM, which
-			// learns a DLL's classes from its director as it loads the DLL
+			// Renderers ask for the player's window mode and renderer through the game's
+			// COM, which learns a DLL's classes from its director as it loads the DLL. The
+			// DirectX slot's factory only counts while EnumClassObjects claims the slot.
 			AddCls(GZCLSID_cOptionsAPIScreen, &GetScreenObject);
+			AddCls(GZCLSID_cOptionsAPIRenderer, &GetRendererObject);
+			AddCls(DIRECTX_DRIVER_CLASS, &CreateLegacyDirectXDriver);
 		}
 
 		uint32_t GetDirectorID(void) const override
 		{
 			return DIRECTOR_ID;
+		}
+
+		/**
+		 * Tells the game's COM which classes the plugin has, and at which version.
+		 *
+		 * The inherited one reports every class at version 0, which would tie with the
+		 * game's own DirectX 7 for the DirectX slot. That slot is claimed only for Legacy
+		 * Hardware, and then above every renderer. The game calls this as it loads the
+		 * plugin (0x87BDDF), inside its own PreFrameWorkInit once it has read -UserDir
+		 * (0x452CFC), so the saved choice can be read here.
+		 */
+		void EnumClassObjects(ClassObjectEnumerationCallback callback, void* context) override
+		{
+			callback(GZCLSID_cOptionsAPIScreen, 0, context);
+			callback(GZCLSID_cOptionsAPIRenderer, 0, context);
+
+			if (IsDirectXSlotClaimed())
+			{
+				callback(DIRECTX_DRIVER_CLASS, DIRECTX_SLOT_CLAIM_VERSION, context);
+			}
 		}
 
 		bool OnStart(cIGZCOM* com) override
@@ -100,12 +125,19 @@ namespace optionsapi
 			InstallColourDepth();
 
 			// A first start takes the plugin's own screen, before the renderer asks for it as
-			// it creates the game's window
+			// it creates the game's window. With Legacy Hardware the game's DirectX 7 starts
+			// at the saved screen, and closes at one past its limit, so a saved screen is
+			// kept within it first; the claim is known already, unlike the renderers' DLLs.
 			cIGZApp* const application = RZGetFrameWork()->Application();
 			cRZAutoRefCount<cISC4App> sc4Application;
 			if (application != nullptr && application->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()) && sc4Application->GetPreferences() != nullptr)
 			{
-				ChooseFirstStartScreen(sc4Application->GetPreferences()->videoPreferences);
+				SC4VideoPreferences& video = sc4Application->GetPreferences()->videoPreferences;
+				ChooseFirstStartScreen(video);
+				if (IsDirectXSlotClaimed())
+				{
+					KeepSupportedScreenSize(video, OptionsAPIRenderer::LegacyHardware);
+				}
 			}
 
 			InstallGraphicsRules();
@@ -119,6 +151,22 @@ namespace optionsapi
 			// Hear when the game is up, which is when the rules have run and the preferences
 			// are loaded, and when it shuts down
 			com->FrameWork()->AddHook(this);
+			return true;
+		}
+
+		bool PreFrameWorkInit(void) override
+		{
+			// Every plugin is loaded by now, so the renderers' DLLs can be looked for, and no
+			// service has started, so the graphic system has no driver yet
+			cIGZApp* const application = RZGetFrameWork()->Application();
+			cRZAutoRefCount<cISC4App> sc4Application;
+			if (application == nullptr || !application->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()) || sc4Application->GetPreferences() == nullptr)
+			{
+				LogWarn("The game's preferences are not up yet, so it starts the renderer they say.");
+				return true;
+			}
+
+			RequestChosenRenderer(sc4Application->GetPreferences()->videoPreferences);
 			return true;
 		}
 
@@ -144,10 +192,13 @@ namespace optionsapi
 			// Whether screen changes wait for the next start, which depends on the renderer
 			LogInfo("The renderer %s change the screen while the game runs.", CanApplyScreenLive() ? "can" : "cannot");
 
-			// The renderer is only known from here on: a first start takes the desktop's size
-			// once the renderer starts at it, and a saved screen the game's DirectX 7 cannot
-			// start at, such as Borderless on a desktop past its limit, becomes one it can.
-			// Saved now, so a crash before the game quits cannot leave the old one behind.
+			// The renderer drawing is only known from here on: a first start takes the
+			// desktop's size once the renderer starts at it, and a saved screen the next
+			// start's renderer cannot start at, such as Borderless on a desktop past DirectX
+			// 7's limit, becomes one it can. Saved now, so a crash before the game quits
+			// cannot leave the old one behind.
+			LogRunningDriver();
+
 			SC4Preferences* const preferences = sc4Application->GetPreferences();
 			if (preferences == nullptr)
 			{
@@ -158,7 +209,7 @@ namespace optionsapi
 			// its last Release left behind, so its answer is not read
 			SC4VideoPreferences& video = preferences->videoPreferences;
 			bool const isFirstStartFinished = FinishFirstStartScreen(video);
-			bool const isSizeKept = KeepSupportedScreenSize(video);
+			bool const isSizeKept = KeepSupportedScreenSize(video, GetChosenRenderer());
 			if (isFirstStartFinished || isSizeKept)
 			{
 				sc4Application->SavePreferences();

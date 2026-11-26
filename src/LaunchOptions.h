@@ -53,8 +53,11 @@ namespace optionsapi
 
 	/**
 	 * Lets the screen chosen in Graphic Options be saved and shown, over the one the
-	 * launch options set. The colour depth and the renderer stay the file's, since the
-	 * window chooses neither.
+	 * launch options set. The colour depth stays the file's, since the window does not
+	 * choose it.
 	 */
 	void KeepChosenScreen(void);
+
+	/** Whether this launch has -d, which chooses the renderer for it alone. */
+	bool HasDriverLaunchOption(void);
 }

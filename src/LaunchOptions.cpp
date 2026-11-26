@@ -24,6 +24,7 @@
 #include "GamePatch.h"
 #include "Logger.h"
 #include "PreferencesReload.h"
+#include "RendererChoice.h"
 #include "SC4Version.h"
 #include "ScreenOptions.h"
 
@@ -88,6 +89,7 @@ namespace optionsapi
 		bool hasFullscreenSwitch = false;
 		bool hasWindowSwitch = false;
 		bool hasDriverSwitch = false;
+		bool areSwitchesRead = false;
 
 		// Set once the player chose a screen in Graphic Options, which then is saved
 		bool wasScreenChosen = false;
@@ -104,6 +106,12 @@ namespace optionsapi
 		/** Reads which screen and renderer options the game was launched with. */
 		void ReadSwitches(void)
 		{
+			if (areSwitchesRead)
+			{
+				return;
+			}
+
+			areSwitchesRead = true;
 			cIGZCmdLine* const commandLine = RZGetFrameWork()->CommandLine();
 			if (commandLine == nullptr)
 			{
@@ -153,16 +161,19 @@ namespace optionsapi
 			}
 
 			// The saved depth is 32 whatever the file held (ColourDepth.h), and only -r sets
-			// another. The window chooses neither the depth nor the renderer, so a screen
-			// chosen there leaves both as the file has them.
+			// another. The window does not choose the depth, so a screen chosen there leaves
+			// it as the file has it.
 			if (hasScreenSwitch)
 			{
 				video.bitDepth = COLOUR_DEPTH;
 			}
 
+			// The renderer is the plugin's own choice (RendererChoice.h), the one the next
+			// start asks for, which the window may have changed since the file was read
 			if (hasDriverSwitch)
 			{
-				video.driverType = fileVideo.driverType;
+				OptionsAPIRenderer const chosen = GetChosenRenderer();
+				video.driverType = (chosen != OptionsAPIRenderer::None) ? RendererDriverType(chosen) : fileVideo.driverType;
 			}
 		}
 
@@ -286,5 +297,12 @@ namespace optionsapi
 		{
 			LogInfo("The screen chosen in Graphic Options is saved from now on, over the launch options'.");
 		}
+	}
+
+	bool HasDriverLaunchOption(void)
+	{
+		// Renderers may ask before the plugin's own start has read them
+		ReadSwitches();
+		return hasDriverSwitch;
 	}
 }

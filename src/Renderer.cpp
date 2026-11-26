@@ -21,6 +21,7 @@
 
 #include "Renderer.h"
 #include "GamePatch.h"
+#include "GraphicSystem.h"
 #include "Logger.h"
 #include "SC4Version.h"
 
@@ -36,36 +37,12 @@
 
 namespace optionsapi
 {
-	//// Types
-
-	namespace
-	{
-		/**
-		 * The one function of the game's cIGZGraphicSystem2 this needs, the first after
-		 * cIGZUnknown's (0x98D9C0 calls it at 0xC to reach the driver for its video modes).
-		 *
-		 * The driver is a cIGZGDriver, which starts with cIGZUnknown like every GZCOM
-		 * interface, so it is declared as that: the plugin only ever asks it for another
-		 * interface or reads its virtual table. The game hands it out without a reference,
-		 * as 0x98D9C0 releases none.
-		 */
-		class cIGZGraphicSystem2Driver : public cIGZUnknown
-		{
-		public:
-			virtual cIGZUnknown* GetGDriver(void) = 0;
-		};
-	}
-
 	//// Constants
 
 	namespace
 	{
 		// The version the address below was found in
 		constexpr uint16_t SUPPORTED_GAME_VERSION = 641;
-
-		// The game's graphic system, as GetSystemService takes it
-		constexpr uint32_t GRAPHIC_SYSTEM_SERVICE_ID = 0xC416025C;
-		constexpr uint32_t GZIID_cIGZGraphicSystem2 = 0xC47B747C;
 
 		// The virtual table of the game's DirectX 7 driver, as the graphic system holds it.
 		// Its factory (0x886700) hands out the object at +0xC, which is also what the object
@@ -91,6 +68,11 @@ namespace optionsapi
 		// the graphic system has a driver
 		bool isLimitKnown = false;
 		bool isLimited = false;
+
+		// Whether a wrapper sits beside the game, looked for once, since the game has loaded
+		// it or not by the time anything asks
+		bool isWrapperKnown = false;
+		bool hasWrapper = false;
 	}
 
 	//// Private Functions
@@ -111,7 +93,7 @@ namespace optionsapi
 		}
 
 		/** Whether a DirectX wrapper's ddraw.dll sits beside the game's executable. */
-		bool HasDirectXWrapper(void)
+		bool FindDirectXWrapper(void)
 		{
 			char path[MAX_PATH];
 			DWORD const length = GetModuleFileNameA(nullptr, path, MAX_PATH);
@@ -138,6 +120,24 @@ namespace optionsapi
 			return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
 		}
 
+		/** FindDirectXWrapper's answer, looked for once. */
+		bool HasDirectXWrapper(void)
+		{
+			if (!isWrapperKnown)
+			{
+				isWrapperKnown = true;
+				hasWrapper = FindDirectXWrapper();
+			}
+
+			return hasWrapper;
+		}
+
+		/** Whether a size is within the game's DirectX 7 limit on both sides. */
+		bool FitsDirectX7(ScreenSize size)
+		{
+			return size.width <= DIRECTX7_LARGEST_SIDE && size.height <= DIRECTX7_LARGEST_SIDE;
+		}
+
 		/** Whether a has fewer pixels than b. */
 		bool HasFewerPixels(ScreenSize a, ScreenSize b)
 		{
@@ -156,7 +156,7 @@ namespace optionsapi
 
 	cIGZUnknown* GetRunningDriver(void)
 	{
-		cRZAutoRefCount<cIGZGraphicSystem2Driver> graphicSystem;
+		cRZAutoRefCount<cIGZGraphicSystem2Drivers> graphicSystem;
 		if (!RZGetFrameWork()->GetSystemService(GRAPHIC_SYSTEM_SERVICE_ID, GZIID_cIGZGraphicSystem2, graphicSystem.AsPPVoid()))
 		{
 			return nullptr;
@@ -165,6 +165,30 @@ namespace optionsapi
 		// The graphic system keeps its driver for as long as the game runs, so the pointer
 		// outlives the reference let go here
 		return graphicSystem->GetGDriver();
+	}
+
+	void LogRunningDriver(void)
+	{
+		cIGZUnknown* const driver = GetRunningDriver();
+		uintptr_t table = 0;
+		if (driver == nullptr || !ReadGameMemory(driver, table))
+		{
+			LogInfo("The graphic system has no driver, so the renderer drawing is unknown.");
+			return;
+		}
+
+		// An object starts with its virtual table, which lives in the module that made the
+		// class, so the module holding that address is the driver's. The flags take the
+		// address as a name, which is what the cast hands over.
+		HMODULE module = nullptr;
+		char path[MAX_PATH] = "an unknown module";
+		if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(table), &module))
+		{
+			GetModuleFileNameA(module, path, MAX_PATH);
+		}
+
+		char const* const lastSeparator = strrchr(path, '\\');
+		LogInfo("The game draws with a driver from %s%s.", (lastSeparator != nullptr) ? lastSeparator + 1 : path, IsGameDirectX7Driver(driver) ? ", its own DirectX 7" : "");
 	}
 
 	bool IsScreenSizeLimited(void)
@@ -183,17 +207,17 @@ namespace optionsapi
 		}
 
 		bool const isGameDirectX7 = IsGameDirectX7Driver(driver);
-		bool const hasWrapper = isGameDirectX7 && HasDirectXWrapper();
-		isLimited = isGameDirectX7 && !hasWrapper;
+		bool const isWrapped = isGameDirectX7 && HasDirectXWrapper();
+		isLimited = isGameDirectX7 && !isWrapped;
 		isLimitKnown = true;
 
 		if (isLimited)
 		{
-			LogInfo("The game's DirectX 7 draws, with no DirectX wrapper beside SimCity 4.exe, so screens wider or taller than %u are not offered.", DIRECTX7_LARGEST_SIDE);
+			LogInfo("The game's DirectX 7 draws, with no DirectX wrapper beside SimCity 4.exe, so it starts at screens up to %u on each side.", DIRECTX7_LARGEST_SIDE);
 		}
-		else if (hasWrapper)
+		else if (isWrapped)
 		{
-			LogInfo("The game's DirectX 7 draws through the DirectX wrapper beside SimCity 4.exe, so every screen size is offered.");
+			LogInfo("The game's DirectX 7 draws through the DirectX wrapper beside SimCity 4.exe, so it starts at every screen size.");
 		}
 
 		return isLimited;
@@ -201,10 +225,25 @@ namespace optionsapi
 
 	bool IsScreenSizeSupported(ScreenSize size)
 	{
-		return !IsScreenSizeLimited() || (size.width <= DIRECTX7_LARGEST_SIDE && size.height <= DIRECTX7_LARGEST_SIDE);
+		return !IsScreenSizeLimited() || FitsDirectX7(size);
 	}
 
-	ScreenSize LargestSupportedScreenSize(void)
+	bool CanRendererStartAt(OptionsAPIRenderer renderer, ScreenSize size)
+	{
+		switch (renderer)
+		{
+		case OptionsAPIRenderer::LegacyHardware:
+			return HasDirectXWrapper() || FitsDirectX7(size);
+
+		case OptionsAPIRenderer::None:
+			return IsScreenSizeSupported(size);
+
+		default:
+			return true;
+		}
+	}
+
+	ScreenSize LargestScreenSizeFor(OptionsAPIRenderer renderer)
 	{
 		// The largest of the desktop's shape, and the largest of any shape in case the
 		// display offers none of that shape small enough
@@ -213,7 +252,7 @@ namespace optionsapi
 		ScreenSize largestOfShape{};
 		for (ScreenSize const& size : ListScreenSizes())
 		{
-			if (!IsScreenSizeSupported(size))
+			if (!CanRendererStartAt(renderer, size))
 			{
 				continue;
 			}
@@ -237,19 +276,19 @@ namespace optionsapi
 		return (largest.width != 0) ? largest : FALLBACK_SCREEN_SIZE;
 	}
 
-	bool KeepSupportedScreenSize(SC4VideoPreferences& video)
+	bool KeepSupportedScreenSize(SC4VideoPreferences& video, OptionsAPIRenderer renderer)
 	{
 		// A borderless window covers the desktop, whatever size is saved with it
 		LoadWindowMode();
 		bool const isBorderless = GetWindowMode(video.bFullScreen != 0) == WINDOW_MODE_BORDERLESS;
 		ScreenSize const savedSize = isBorderless ? DesktopScreenSize() : ScreenSize{ video.width, video.height };
-		if (IsScreenSizeSupported(savedSize))
+		if (CanRendererStartAt(renderer, savedSize))
 		{
 			return false;
 		}
 
-		ScreenSize const size = LargestSupportedScreenSize();
-		LogWarn("The game's DirectX 7 cannot start at the saved %ux%u%s without a DirectX wrapper, so the next start uses %ux%u fullscreen.", savedSize.width, savedSize.height, isBorderless ? " borderless" : "", size.width, size.height);
+		ScreenSize const size = LargestScreenSizeFor(renderer);
+		LogWarn("The game's DirectX 7 cannot start at the saved %ux%u%s without a DirectX wrapper, so it starts at %ux%u fullscreen.", savedSize.width, savedSize.height, isBorderless ? " borderless" : "", size.width, size.height);
 		video.width = size.width;
 		video.height = size.height;
 

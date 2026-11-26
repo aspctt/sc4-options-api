@@ -186,11 +186,11 @@ that loop was not found (*unverified*).
 
 The plugin's window (script `0x7D3E5A00`, `GraphicOptionsWindow.cpp`) keeps the
 stock panel's look: six slider rows under Low, Medium and High headings, a rule,
-the five checkboxes with the screen size and window mode beside them, then
-Accept, Cancel and Default Settings. A hidden notice says that UI translucency
-changes take effect at the next start, as the stock one did for its own, and
-screen size and window mode changes too when the renderer cannot make them while
-the game runs. The choices are a copy of the video preferences until
+the five checkboxes with the screen size and window mode beside them, another
+rule and the renderers, then Accept, Cancel and Default Settings. A hidden notice
+names the changes that take effect at the next start, as the stock one did for
+its own: the renderer and UI translucency always, and the screen size and window
+mode when the renderer cannot change them while the game runs. The choices are a copy of the video preferences until
 Accept, which saves them, applies them through `ApplyVideoPreferences` and posts
 `0x231BBF91`, as the stock window does (`0x792CE8`); that message's listeners
 refresh what the preferences change, the clouds among them (`0x7B0B6D`).
@@ -238,11 +238,22 @@ radio buttons choose Fullscreen, Borderless or Windowed. Borderless greys the
 dropdown out and takes the desktop's size. Both take effect as the window
 closes when the renderer can change the screen (see below), otherwise at the
 next start, which the notice then says. Accept keeps the colour depth at 32
-bits. With the game's own DirectX 7 and no DirectX wrapper, sizes wider or taller
+bits. With Legacy Hardware chosen and no DirectX wrapper, sizes wider or taller
 than 2048 stay listed but greyed out, picking one brings up the notice saying a
 wrapper is needed, and Borderless is greyed out on a desktop past 2048 (see
 "DirectX 7's largest screen" below). Default Settings then picks fullscreen at
 the largest size that fits instead of Borderless.
+
+**Renderer.** Under a second rule, four radio buttons choose Vulkan, DirectX 11,
+Software or Legacy Hardware for the next start (see "Choosing the renderer"
+below). One that cannot start is greyed out, its label saying why: "Vulkan (SCVK
+Not Installed)", "Vulkan (No Vulkan Driver)", "DirectX 11 (SCD3D11 Not
+Installed)". A label's colour is only set in the script, so each row has a second,
+grey label, and the window shows one of the two. Choosing Legacy Hardware while
+the screen is past its limit moves it to fullscreen at the largest size that
+fits and brings up the wrapper notice; the size the window opened with only stays
+on offer while the renderer is the one it opened with. Default Settings picks the
+plugin's default renderer before the screen.
 
 **Dropdown lists.** A dropdown opens its choices as a list box of its own
 (`cGZWinListBox`, window table `0xAE1780`, ID `0x53430D99`, made at `0x9CF3C8`). A
@@ -321,9 +332,10 @@ false all the same.
 `+0xF24`), `-f` and then `-w` into the fullscreen flag (`+0xF17`), so `-w` wins,
 and `-d` into the driver the app asks for (app `+0x65C`). The value of `-d` is
 lowercased and searched for `opengl`, `soft`, `dx` and `directx`, so
-`-d:Software` works. The screen setup then writes the driver that started into
-the driver type (`0x44CE40`: 0 Software, 1 DirectX, `0xFF` OpenGL), which a start
-without `-d` picks its driver from (`0x44D189`). SavePreferences (`0x44BDB0`, slot
+`-d:Software` works. The screen setup then writes the driver `-d` named into the
+driver type (`0x44CE40`: 0 Software, 1 DirectX, `0xFF` any other class), which a
+start without `-d` picks its driver from (`0x44D189`): 0 and 1 ask for their
+slot, and any other value asks for nothing (see "Choosing the renderer"). SavePreferences (`0x44BDB0`, slot
 17 of the app's table `0xA86AF0`, at `0xA86B34`; nothing calls it directly) writes
 the whole block at quit, on Accept and at a first start (`0x44C52C`), so a launch's
 screen and renderer became the saved ones. `-r` is also snapped to a stock size
@@ -400,11 +412,16 @@ object's virtual table with the game's DirectX 7 driver's, `0xAC4660`: its facto
 cIGZGDriver (`0x882A47`), and its constructor (`0x885F90`) puts that table there.
 The answer is kept from the first time the driver is there.
 
-In `PostAppInit`, the first point where the driver is known, a saved screen the
-renderer cannot start at moves to the largest size the display offers that fits,
-of the desktop's shape where there is one, and is saved at once. A saved
-Borderless counts at the desktop's size and becomes Fullscreen, which is how a
-first start with DirectX 7 on a larger desktop ends up (next paragraph).
+The window and the saved screen go by the renderer the next start asks for, not
+only the one drawing: only Legacy Hardware is held to the limit, and only without
+a wrapper. In `OnStart` a saved Legacy Hardware is already known (the plugin
+claims its slot as it loads, below), so a saved screen past the limit moves to
+the largest size the display offers that fits, of the desktop's shape where there
+is one, before `0x44CE40` hands the screen to the graphic system. A saved
+Borderless counts at the desktop's size and becomes Fullscreen. In `PostAppInit`
+the same check runs for the renderer the next start asks for, and the result is
+saved at once; that covers a first start on a larger desktop with DirectX 7 as
+the default (next paragraph).
 
 **First start.** With no `SimCity 4.cfg` the game starts from its defaults
 (`0x449070`: first-time flag set, fullscreen 1024x768) and, once the screen is up,
@@ -462,6 +479,78 @@ whole tiles showed the sky behind the region until a scroll wrapped them round.
 
 The addresses are version 641's, so the change waits for the next start in any
 other version.
+
+## Choosing the renderer
+
+**Slots.** The graphic system starts its drivers in `0x9904D0`. It reads the
+`Graphics Drivers` section of `GZGraphic2.ini`, and without one takes three
+entries: `SimGLRef.dll, C4554841` (OpenGL), `SimGLSoft.dll, 7ACA35C6` (Software)
+and `SimGLDx7.dll, BADB6906` (DirectX). Each class is created from the game's COM
+and set up, so every slot has a driver whether it draws or not. It then starts the
+class asked for through `SetDefaultDriverClassID` (`cIGZGraphicSystem2` +0x20,
+which stores it 0x64 into the interface, 0x84 into the object) by looking it up
+with `GetGDriverByID`. Without a class asked for it reads `Current Graphics
+Driver` from that file, else DirectX. A class it has no working driver for falls
+back to Software, not to another slot.
+
+The game asks from its preferences in `0x44CE40`: a `-d` class as it is, else
+driver type 0 for Software and 1 for DirectX. Any other driver type asks for
+nothing, so the game never starts OpenGL by itself. This runs at `0x45317D`,
+after the plugins have loaded (`0x452CFC`), and the plugins' own PreFrameWorkInit
+comes after it, before any service starts, the graphic system among them. That is
+where the plugin asks for the chosen renderer's class and sets the driver type to
+match (`RendererChoice.cpp`), so it wins over the preferences. A `-d` launch option
+keeps its own choice for its launch, and the plugin asks for nothing then. The
+window posts `0x231BBF91` on Accept, which makes the app call `0x44CE40` again,
+but with 0 (`0x451ED0`), which skips the driver part, so a renderer chosen there
+waits for the next start.
+
+**Claims.** The game's COM keeps one library per class, the one that claimed it at
+the highest version: a claim replaces another only when its version is higher,
+compared unsigned (`0x87BD51`), so a tie keeps the first. A DLL's director lists
+its classes in `EnumClassObjects`, which the game calls right after
+`InitializeCOM` as it loads the DLL (`0x87BDDF`), before `OnStart`. The game's own
+drivers claim at version 0, scvk claims OpenGL at 1000000 and DirectX at 999999,
+and scd3d11 claims DirectX at 1000000, so with both installed scd3d11 has the
+DirectX slot and scvk the OpenGL one. scvk's DirectX driver hands the slot to the
+game's DirectX 7 when Vulkan is missing.
+
+| Renderer | Slot asked for | Driver type | Needs |
+|---|---|---|---|
+| Vulkan | OpenGL | `0xFF` | `scvk.dll` loaded and a Vulkan loader in the system folder |
+| DirectX 11 | DirectX | 1 | `SCD3D11.dll` loaded |
+| Software | Software | 0 | Nothing |
+| Legacy Hardware | DirectX, claimed by the plugin | 1 | Version 641, whose DirectX 7 factory the plugin calls |
+
+No renderer leaves the DirectX slot to the game, so for Legacy Hardware the plugin
+claims it itself at `0xFFFFFFFF`, with the game's own factory (`0x886700`, checked
+for its `PUSH 0x2E0` first) behind it. It decides that in `EnumClassObjects`,
+from the saved choice: plugins load inside the game's PreFrameWorkInit once
+`-UserDir` is known, so the plugin's file can be read there. The renderers' DLLs
+are looked for by their release names once every plugin is loaded, which is also
+when a saved choice is checked; one that cannot start falls back to the default
+for that start and stays saved. A DLL the game does not load, such as one whose
+ini says `[Admin] Enabled=false` (`0x451260` reads it), counts as missing.
+
+The choice is saved as `[Graphics] Renderer` in `SC4OptionsAPI Preferences.ini`.
+With none saved, the default is the first of Vulkan, DirectX 11 and Legacy
+Hardware that can start, so installing scvk later makes Vulkan the default
+without any setting. Renderers learn the choice from `include/OptionsAPIRenderer.h`:
+scvk stands by in its other slot, keeps a chosen Software start instead of taking
+it for a failed one, and reports no setup problem for a renderer the player chose.
+
+Seen in game on 2026-11-26, with scvk and scd3d11 0.5.0 both installed: with
+nothing saved, scvk drew from the OpenGL slot; DirectX 11 chosen, scd3d11 drew
+and scvk stood by; Legacy Hardware chosen, the game's DirectX 7 drew from the
+DirectX slot at 1920x1080. scd3d11 knows nothing of the plugin yet: it makes a
+fullscreen window where Borderless was chosen, which goes black on alt-tab, and
+shows its own dialog that it could not start when another renderer draws.
+
+The preferences' driver type read 1 again by `PostAppInit` after the plugin set
+it to `0xFF` for Vulkan; what sets it is not known. The stock window's slot 7
+(`0x78F550`) writes it from its Hardware and Software buttons, but only runs with
+that window open. The driver that starts is decided by the class, so Vulkan drew
+all the same.
 
 ## Where the values come from
 
