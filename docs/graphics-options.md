@@ -335,10 +335,12 @@ lowercased and searched for `opengl`, `soft`, `dx` and `directx`, so
 `-d:Software` works. The screen setup then writes the driver `-d` named into the
 driver type (`0x44CE40`: 0 Software, 1 DirectX, `0xFF` any other class), which a
 start without `-d` picks its driver from (`0x44D189`): 0 and 1 ask for their
-slot, and any other value asks for nothing (see "Choosing the renderer"). SavePreferences (`0x44BDB0`, slot
-17 of the app's table `0xA86AF0`, at `0xA86B34`; nothing calls it directly) writes
-the whole block at quit, on Accept and at a first start (`0x44C52C`), so a launch's
-screen and renderer became the saved ones. `-r` is also snapped to a stock size
+slot, and any other value asks for nothing (see "Choosing the renderer"). Once a
+driver other than Software has started, the game sets it to 1 (`0x44AC30`).
+SavePreferences (`0x44BDB0`, slot 17 of the app's table `0xA86AF0`, at
+`0xA86B34`; nothing calls it directly) writes the whole block at quit, on Accept
+and at a first start (`0x44C52C`), so a launch's screen and renderer became the
+saved ones. `-r` is also snapped to a stock size
 unless `-CustomResolution:enabled` is given: `0x44BA80` takes only a stock height
 (600, 768, 864, 1024, 1200, 1440, 1536) with at least its stock width, and
 `0x44CD70` moves anything else to the stock size of about its pixel count, so
@@ -558,11 +560,19 @@ asked; with driver type 0 and neither a `-d` switch nor SC4GraphicsOptions'
 `Driver`, it asks for the DirectX slot and sets driver type 1. scvk's own undo
 already keeps a Software start the plugin reports as chosen.
 
-The preferences' driver type read 1 again by `PostAppInit` after the plugin set
-it to `0xFF` for Vulkan; what sets it is not known. The stock window's slot 7
-(`0x78F550`) writes it from its Hardware and Software buttons, but only runs with
-that window open. The driver that starts is decided by the class, so Vulkan drew
-all the same.
+The preferences' driver type reads 1 by `PostAppInit` after the plugin set it to
+`0xFF` for Vulkan: the game sets it from the driver that started. Once the
+graphic system is up, `0x44AC30` (called at `0x44C440` with its
+cIGZGraphicSystem2 and the video preferences) reads the running driver's mode
+(`GetVideoModeInfo(sGDMode&)`, the driver's `+0x100`). With `isInitialized`
+(`+0x30`) set, the driver type becomes 1, the game's "hardware", for scvk,
+scd3d11 and DirectX 7 alike. Without it, a driver type other than 0 shows "Could
+not initialize the hardware driver. Using the software driver instead.", and the
+driver type becomes 0, which is saved: the failed-start fallback that scvk and
+scd3d11 undo. The Software driver leaves `isInitialized` unset and its 0 alone.
+Found with a hardware write watch on the byte (2026-11-27), which caught that
+one write between the plugin's PreFrameWorkInit and `PostAppInit`. The driver
+that starts is decided by the class, so the 1 changes nothing for the start.
 
 **Without a modern renderer.** With neither scvk nor scd3d11 loaded, the plugin
 shows a notice once, when the first region opens (`0xCBB5BB45`), in the game's
