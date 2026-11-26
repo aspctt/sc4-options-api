@@ -115,8 +115,8 @@ namespace optionsapi
 		 *
 		 * The choices are a copy of the video preferences and the sliders' steps, kept apart
 		 * from the game's until Accept, so Cancel only has to close the window. There is
-		 * only ever one, kept for the life of the process, so the base class's reference
-		 * count, which never deletes, suits it.
+		 * only ever one, made on the heap and held by the plugin for the life of the
+		 * process (see the state below).
 		 */
 		class cGraphicOptionsWinProc final : public cRZBaseWinProc
 		{
@@ -459,9 +459,14 @@ namespace optionsapi
 	namespace
 	{
 		// The game calls the replaced slot with no way to pass the plugin anything, so the
-		// window procedure lives here, once per process like the window it runs.
+		// window procedure is held here, once per process like the window it runs.
+		//
+		// Its base class deletes it when the last reference goes (cRZUnknown), so it is made
+		// on the heap, and this reference keeps it alive while windows take and drop theirs.
+		// It was a plain object here while the base class only counted: the window letting
+		// go of it would now delete an object that was never allocated.
 
-		cGraphicOptionsWinProc winProc;
+		cRZAutoRefCount<cGraphicOptionsWinProc> winProc;
 
 		GamePatch openPatch;
 		bool isInstalled = false;
@@ -648,7 +653,7 @@ namespace optionsapi
 		 */
 		uint32_t __fastcall OnOpen(void* /* stockWinProc */, void* /* edx */, uint32_t /* windowIndex */)
 		{
-			winProc.Run();
+			winProc->Run();
 			return 1;
 		}
 	}
@@ -1474,9 +1479,14 @@ namespace optionsapi
 			return false;
 		}
 
+		// Make the window procedure before the slot can call it. The assignment takes the
+		// plugin's reference, and the window procedure starts with none.
+		winProc = new cGraphicOptionsWinProc();
+
 		if (!openPatch.Write())
 		{
 			LogWarn("Graphic Options window left to the game: it could not be written at 0x%08lX.", openPatch.GameAddress());
+			winProc.Reset();
 			return false;
 		}
 

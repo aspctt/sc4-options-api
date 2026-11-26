@@ -21,13 +21,15 @@ interface declaration.
 
 ## Provenance
 
-### gzcom-dll (46 files)
+### gzcom-dll (47 files)
 
 <https://github.com/SC4SDK/gzcom-dll> (formerly `nsgomez/gzcom-dll`) · Copyright (C) 2016 Nelson Gomez,
 (C) 2024 memo, (C) 2024-2026 Nicholas Hayes, and contributors ·
-LGPL-2.1-or-later · copied at `634ca71` (2026-11-07). The first 29 files came
+LGPL-2.1-or-later · copied at `74a527c` (2026-11-14). The first 29 files came
 at `4116330` by way of scvk's vendored copy and were re-copied at `634ca71`
-when the window headers were added.
+when the window headers were added. At `74a527c` every file was checked
+against upstream again, and only `cRZBaseWinProc` had changed: it now takes
+its reference count from `cRZUnknown`, which was added with it.
 
 | Path | Role |
 |---|---|
@@ -46,6 +48,7 @@ when the window headers were added.
 | `include/cIGZWinBtn.h`, `include/cIGZWinSlider.h`, `include/cIGZWinCombo.h` | Buttons, checkboxes, sliders and dropdowns |
 | `include/cIGZMessage2.h`, `include/cIGZMessage2Standard.h`, `include/cIGZMessageServer2.h`, `include/cIGZMessageTarget2.h` | The game's message server, which hears that the preferences changed, and the targets it tells when a region opens |
 | `include/cRZBaseWinProc.h`, `src/cRZBaseWinProc.cpp` | Base window procedure |
+| `include/cRZUnknown.h` | Reference count that deletes its object when the last reference goes, which the base window procedure uses |
 | `include/cIGZUIScriptService.h`, `include/cGZPersistResourceKey.h` | Building windows from the game's UI scripts |
 
 ## Build integration
