@@ -141,11 +141,11 @@ namespace optionsapi
 			{ "minPedZoom", PROPERTY_TYPE_INT, 5.0f, 5.0f, 4.0f },
 		};
 
-		// Low is no shadows: shadowQuality 0 turns them off. scvk compares the quality with
-		// Medium's 3 and High's 5 (its SetupChecks.cpp), so the steps' 1, 2 and 4 count as
-		// the level below them there; what the game makes of them is still to be seen.
-		// lightingUpdateDelta drops five hundredfold from Medium to High, so its steps go
-		// in even ratios.
+		// Low is no shadows: shadowQuality 0 turns them off. The game only compares the
+		// quality with 3, 4 and 5 (0x49132C, 0x4913FF, 0x491941, 0x739342), so the steps'
+		// 1 and 2 look alike, with blocky tree shadows from its plainer path, and 4 sits
+		// between Medium and High (2026-11-26, in game with scvk). lightingUpdateDelta
+		// drops five hundredfold from Medium to High, so its steps go in even ratios.
 		constexpr LevelProperty SHADOWS[] = {
 			{ "shadowQuality", PROPERTY_TYPE_INT, 0.0f, 3.0f, 5.0f },
 			{ "shadowModelThreshold", PROPERTY_TYPE_FLOAT, 40.0f, 22.0f, 12.0f },

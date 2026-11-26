@@ -66,11 +66,12 @@ What the game does today, and the addresses behind it, is in
       `SimCity 4.cfg` keeps the nearest stock level, `SC4OptionsAPI
       Preferences.ini` beside it the step, and a level changed by anything else
       wins over the step
-- [ ] Settle how the in-between steps treat the awkward properties: whole
+- [x] Settle how the in-between steps treat the awkward properties: whole
       numbers (`shadowQuality` 0, 3, 5, `minVehicleZoom`) round, and on and off
       ones (`useScreenShake`) switch halfway between the stock levels, and
-      `lightingUpdateDelta` (0.2, 0.05, 1e-4) goes in even ratios. All in place;
-      still to see in game what `shadowQuality` 1, 2 and 4 look like
+      `lightingUpdateDelta` (0.2, 0.05, 1e-4) goes in even ratios (2026-11-26:
+      `shadowQuality` 1 and 2 look alike, with blocky tree shadows that 0 has
+      none of, and 3 to 5 improve a little each, verified in game; kept as it is)
 - [x] Keep the Clouds/Fog, Waves, UI Translucency, Color Cursor and Variable
       Speed Automata checkboxes
 - [x] No Color Quality row; keep every renderer at 32-bit, as scvk's

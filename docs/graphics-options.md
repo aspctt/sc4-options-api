@@ -217,9 +217,19 @@ round to the nearer one and switches turn on past halfway:
 | lightingUpdateDelta | 0.2 0.152 0.115 0.0871 0.066 0.05 0.0144 0.00416 0.0012 0.000347 0.0001 |
 | renderModelThreshold | 12 10.8 9.6 8.4 7.2 6 5.2 4.4 3.6 2.8 2 |
 
-particleScale stays 2 up to Medium, then falls by 0.2 a step to 1. scvk treats
-`shadowQuality` below 3 as Low and below 5 as Medium; what the game makes of 1,
-2 and 4 is still to be looked at.
+particleScale stays 2 up to Medium, then falls by 0.2 a step to 1.
+
+The game reads `shadowQuality` (int property 12, inline at `+0x1FC` of the int
+table) only against 3, 4 and 5. Below 3, occupant shadows are not set up for
+models (`0x49132C`, `0x61E340`), and the shadows draw through the plainer of two
+paths: 3 and up with `useSecondStage` takes `0x736BF0`, anything else `0x737870`
+(`0x739342`). 4 and up sets a flag in the occupant shadow setup (`0x4913FF`), and
+5 picks another matrix there (`0x491941`) and draws one more pass (`0x73C179`).
+scvk's live shadows draw the casters the game sets up, and its log calls below 3
+Low and below 5 Medium. Seen in game on 2026-11-26 with scvk, each step after
+leaving the city and coming back, since a building's shadow is made as it loads:
+0 had no tree shadows, 1 and 2 looked alike with blocky tree shadows, and 3, 4
+and 5 looked much alike, 5 the best.
 
 **Screen.** Beside the checkboxes, a Screen Size dropdown lists every size the
 main display offers at 32 bits from 800x600 up (`EnumDisplaySettings`), with the
