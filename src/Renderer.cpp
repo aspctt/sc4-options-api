@@ -239,15 +239,30 @@ namespace optionsapi
 
 	bool KeepSupportedScreenSize(SC4VideoPreferences& video)
 	{
-		if (IsScreenSizeSupported({ video.width, video.height }))
+		// A borderless window covers the desktop, whatever size is saved with it
+		LoadWindowMode();
+		bool const isBorderless = GetWindowMode(video.bFullScreen != 0) == WINDOW_MODE_BORDERLESS;
+		ScreenSize const savedSize = isBorderless ? DesktopScreenSize() : ScreenSize{ video.width, video.height };
+		if (IsScreenSizeSupported(savedSize))
 		{
 			return false;
 		}
 
 		ScreenSize const size = LargestSupportedScreenSize();
-		LogWarn("The game's DirectX 7 cannot start at the saved %ux%u without a DirectX wrapper, so the next start uses %ux%u.", video.width, video.height, size.width, size.height);
+		LogWarn("The game's DirectX 7 cannot start at the saved %ux%u%s without a DirectX wrapper, so the next start uses %ux%u fullscreen.", savedSize.width, savedSize.height, isBorderless ? " borderless" : "", size.width, size.height);
 		video.width = size.width;
 		video.height = size.height;
+
+		// Fullscreen at that size, since borderless would cover the desktop again
+		if (isBorderless)
+		{
+			SetWindowMode(WINDOW_MODE_FULLSCREEN);
+			if (!SaveWindowMode())
+			{
+				LogWarn("The window mode could not be saved, so the next start may be borderless again.");
+			}
+		}
+
 		return true;
 	}
 }

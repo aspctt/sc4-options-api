@@ -32,10 +32,12 @@ What the game does today, and the addresses behind it, is in
       is needed (2026-11-22: four slots of the rules object replaced, verified
       in game, every property as the edited file had it but `useVertexBuffers`,
       now at the game's default)
-- [ ] Modern defaults for a first start: High everywhere, the desktop's
-      resolution, 32-bit, `useSecondStage true`, `texBindMaxFree 8`,
-      `dirtyRectMergeFrames 2`, `soundDetail 2`. In place, but not yet tried on
-      a fresh `SimCity 4.cfg`
+- [x] Modern defaults for a first start: High everywhere, Borderless at the
+      desktop's resolution, 32-bit, `useSecondStage true`, `texBindMaxFree 8`,
+      `dirtyRectMergeFrames 2`, `soundDetail 2` (2026-11-26, verified in game on
+      a fresh `SimCity 4.cfg` with scvk. The game itself saves the size it ran
+      at, 1024x768, so the plugin sets the desktop's: at once up to 2048, else
+      once the renderer is known, switching live with scvk)
 - [x] A stock or hand-edited Graphics Rules.sgr no longer changes anything the
       plugin sets
 
@@ -99,7 +101,8 @@ What the game does today, and the addresses behind it, is in
       and no wrapper, larger sizes stay listed but greyed out, picking one
       shows a notice naming dgVoodoo 2 and DxWrapper, Borderless is greyed out
       on a larger desktop, Default Settings picks fullscreen at the largest
-      size that fits, and a first start's saved size is moved to fit
+      size that fits, and a saved Borderless past the limit becomes
+      Fullscreen at that size
       (2026-11-26, verified in game at 1920x1080 fullscreen and windowed, and
       with dgVoodoo 2, which started DirectX 7 at 2560x1440 with every size
       offered. The game's Software renderer started at 2560x1440 and has no

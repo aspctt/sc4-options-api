@@ -390,11 +390,27 @@ object's virtual table with the game's DirectX 7 driver's, `0xAC4660`: its facto
 cIGZGDriver (`0x882A47`), and its constructor (`0x885F90`) puts that table there.
 The answer is kept from the first time the driver is there.
 
-A first start saves the desktop's size for the next one (`0x44C4C9`), which with
-DirectX 7 on a larger desktop would close the game at every start after it. So in
-`PostAppInit`, the first point where the driver is known, a saved size the
+In `PostAppInit`, the first point where the driver is known, a saved screen the
 renderer cannot start at moves to the largest size the display offers that fits,
-of the desktop's shape where there is one, and is saved at once.
+of the desktop's shape where there is one, and is saved at once. A saved
+Borderless counts at the desktop's size and becomes Fullscreen, which is how a
+first start with DirectX 7 on a larger desktop ends up (next paragraph).
+
+**First start.** With no `SimCity 4.cfg` the game starts from its defaults
+(`0x449070`: first-time flag set, fullscreen 1024x768) and, once the screen is up,
+saves the size the graphic system runs at (`0x44C4C9`), so a stock first start
+stays at 1024x768. The plugin gives a first start Borderless, saved in its file
+in `OnStart`, unless a launch option asks for a window or an exclusive
+fullscreen. The desktop's size goes into the preferences right away when it is
+2048 or less, which every renderer starts at. A larger one waits for
+`PostAppInit`: the renderer is then known, the desktop's size goes in when it
+starts at it and is saved, and a renderer that changes the screen live (scvk)
+switches to it at once. Renderers only make a borderless window at the desktop's
+size, so until then the window has a frame. Seen in game on 2026-11-26 with scvk
+on a 2560x1440 desktop: the game opened in a 1024x768 window, switched to
+borderless 2560x1440 as it came up, and saved that. The game's SavePreferences
+returns nothing of its own (`0x44BDB0` ends on a Release), so its result is not
+read.
 
 ## Changing the screen while the game runs
 
@@ -590,8 +606,9 @@ The app's startup (`0x44C320`) creates the object (`0x44C48F`, kept at app
 +0x624), calls Init with the render properties and SetOptionsFromConfiguration.
 On a first start (first byte of the video preferences set) it fills the
 preferences from `GetAutoVideoPreferences`, replaces the size and depth with the
-desktop's, writes the DayNight pick into the preferences' first byte (on 0, off
-1) and saves. Then it calls `ApplyVideoPreferences`.
+ones the graphic system runs at (`0x44C4C9`), writes the DayNight pick into the
+preferences' first byte (on 0, off 1) and saves. Then it calls
+`ApplyVideoPreferences`.
 
 `ApplyVideoPreferences` (`0x44A1C0`) calls ApplyOptionGroupSetting for groups 0
 to 10 and 15 with the saved bytes, then broadcasts message `0xC9F775BB`.

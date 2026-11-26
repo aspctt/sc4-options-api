@@ -76,7 +76,8 @@ namespace optionsapi
 
 	/**
 	 * Moves a size the renderer cannot start at to the largest one it can, so the next
-	 * start does not close the game. Returns whether the size moved.
+	 * start does not close the game. A saved borderless window counts at the desktop's
+	 * size and becomes fullscreen. Returns whether the size moved.
 	 */
 	bool KeepSupportedScreenSize(SC4VideoPreferences& video);
 }

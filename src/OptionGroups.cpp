@@ -208,11 +208,12 @@ namespace optionsapi
 			{ .name = "city detail", .defaultLevel = OPTION_LEVEL_HIGH, .levelProperties = CITY_DETAIL, .stepCount = FINE_STEP_COUNT },
 			{ .name = "variable speed automata", .defaultLevel = OPTION_LEVEL_ON },
 
-			// 1024x768. A first start replaces the size with the desktop's (0x44C4C9), so
-			// this only shows in the Graphic Options window's Default Settings. Of the four
-			// sizes the game knows (800x600 to 1600x1200) it is the likeliest to be listed
-			// by a modern display, and an unlisted fullscreen size drops the game to 16-bit
-			// colour (0x98E290).
+			// 1024x768. A first start replaces the size with the one the game runs at
+			// (0x44C4C9), which the plugin makes the desktop's (ScreenOptions.h), and the
+			// plugin's Default Settings takes the desktop's too, so this is never kept. Of
+			// the four sizes the game knows (800x600 to 1600x1200) it is the likeliest to be
+			// listed by a modern display, and an unlisted fullscreen size drops the game to
+			// 16-bit colour (0x98E290).
 			{ .name = "screen size", .defaultLevel = 1 },
 
 			// 32-bit. The rules' Depth_16 and Depth_32 are 0 and 1.

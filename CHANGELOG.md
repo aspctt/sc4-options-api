@@ -26,10 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The game always runs at 32-bit colour, over a 16-bit choice saved by the stock menu; only `-r` with a depth of 16, such as `-r1920x1080x16`, keeps 16-bit for that start, and the log warns when Windows has no 16-bit mode for it
 - `-f`, or `-r` at a size other than the desktop's, starts exclusive fullscreen for that start even when Borderless is saved
+- A first start opens Borderless at the desktop's size, as Default Settings sets it, instead of fullscreen at 1024x768; with DirectX 7 on a desktop past 2048 it takes fullscreen at the largest size that fits
 
 ### Fixed
 
 - The game's DirectX 7 renderer ran fullscreen at 16-bit colour whatever was chosen; it now runs at 32-bit
 - With `-UserDir`, the game read `SimCity 4.cfg` before it knew the folder, so every start reset the options to first-start defaults and saved them over the folder's own
 - The launch options `-r`, `-f`, `-w` and `-d` only count for the start they are given with; the game no longer saves their screen size, window and renderer as the player's own
-- A first start with DirectX 7 on a desktop larger than 2048 pixels saved a size that closed the game at every start after it; the saved size now fits

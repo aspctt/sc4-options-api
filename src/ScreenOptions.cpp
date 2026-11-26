@@ -24,6 +24,7 @@
 #include "LaunchOptions.h"
 #include "Logger.h"
 #include "PreferencesFile.h"
+#include "Renderer.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -62,6 +63,9 @@ namespace optionsapi
 		// The window opens with no way to pass the plugin anything, so the saved mode lives
 		// here, once per process like the preferences it adds to.
 		WindowMode savedWindowMode = NO_WINDOW_MODE;
+
+		// Whether this is a first start that took the plugin's default screen
+		bool isFirstStartScreenChosen = false;
 	}
 
 	//// Private Functions
@@ -219,5 +223,67 @@ namespace optionsapi
 		}
 
 		savedWindowMode = mode;
+	}
+
+	void ChooseFirstStartScreen(SC4VideoPreferences& video)
+	{
+		// The first byte of the video preferences is set until a first start has saved
+		// them (0x44C4BA). Without this, a first start had no mode saved and took an
+		// exclusive fullscreen at the game's default 1024x768 (0x449070), which it then
+		// saved as the running screen's size (0x44C4C9), as a game without the plugin does.
+		if (video.field0_0x0 == 0)
+		{
+			return;
+		}
+
+		LoadWindowMode();
+		if (savedWindowMode != NO_WINDOW_MODE || video.bFullScreen == 0 || IsExclusiveFullscreenLaunched())
+		{
+			return;
+		}
+
+		SetWindowMode(DEFAULT_WINDOW_MODE);
+		if (!SaveWindowMode())
+		{
+			LogWarn("The first start's window mode could not be saved, so the game starts fullscreen.");
+			return;
+		}
+
+		isFirstStartScreenChosen = true;
+
+		// The renderer is not known yet, and the game's DirectX 7 closes at a screen past
+		// its limit, so a larger desktop waits for FinishFirstStartScreen. Renderers make a
+		// borderless window only at the desktop's size, so until then it has a frame.
+		ScreenSize const desktop = DesktopScreenSize();
+		bool const isDesktopSafe = desktop.width <= DIRECTX7_LARGEST_SIDE && desktop.height <= DIRECTX7_LARGEST_SIDE;
+		if (isDesktopSafe)
+		{
+			video.width = desktop.width;
+			video.height = desktop.height;
+		}
+
+		LogInfo("First start: the window mode is %s, at %ux%u.", WindowModeName(DEFAULT_WINDOW_MODE), video.width, video.height);
+	}
+
+	bool FinishFirstStartScreen(SC4VideoPreferences& video)
+	{
+		if (!isFirstStartScreenChosen)
+		{
+			return false;
+		}
+
+		// A renderer that cannot start at the desktop's size is left to
+		// KeepSupportedScreenSize (Renderer.h)
+		ScreenSize const desktop = DesktopScreenSize();
+		bool const isDesktopSize = video.width == desktop.width && video.height == desktop.height;
+		if (isDesktopSize || !IsScreenSizeSupported(desktop))
+		{
+			return false;
+		}
+
+		video.width = desktop.width;
+		video.height = desktop.height;
+		LogInfo("First start: the screen is the desktop's %ux%u.", desktop.width, desktop.height);
+		return true;
 	}
 }

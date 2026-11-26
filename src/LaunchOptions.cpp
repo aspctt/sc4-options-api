@@ -192,6 +192,8 @@ namespace optionsapi
 				LogInfo("Saving SimCity 4.cfg with its own %ux%u, %u-bit, %s, renderer %u, over this launch's %ux%u, %u-bit, %s, renderer %u.", video.width, video.height, video.bitDepth, (video.bFullScreen != 0) ? "fullscreen" : "windowed", video.driverType, launched.width, launched.height, launched.bitDepth, (launched.bFullScreen != 0) ? "fullscreen" : "windowed", launched.driverType);
 			}
 
+			// The game's own result is whatever its last Release left in eax (0x44BDB0), so
+			// it is only handed on, as the caller would have had it
 			bool const isSaved = save(application, edx);
 			video = launched;
 			return isSaved;

@@ -21,6 +21,8 @@
 
 //// Dependencies
 
+#include <SC4VideoPreferences.h>
+
 #include <stdint.h>
 #include <vector>
 
@@ -93,4 +95,20 @@ namespace optionsapi
 
 	/** Remembers the window mode until SaveWindowMode writes it. */
 	void SetWindowMode(WindowMode mode);
+
+	/**
+	 * Gives a first start the plugin's default screen, as Default Settings would choose
+	 * it: Borderless, saved at once, and the desktop's size when every renderer starts at
+	 * it. Leaves the screen alone when a mode is already saved or the launch options ask
+	 * for a window or an exclusive fullscreen. Call once the launch options are known
+	 * (LaunchOptions.h) and before the game asks for its screen.
+	 */
+	void ChooseFirstStartScreen(SC4VideoPreferences& video);
+
+	/**
+	 * Gives a first start the desktop's size once the renderer is known, when it starts
+	 * at it and the desktop was too large to ask for before. Returns whether the size
+	 * changed, which then still has to be saved.
+	 */
+	bool FinishFirstStartScreen(SC4VideoPreferences& video);
 }

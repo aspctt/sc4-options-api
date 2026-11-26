@@ -29,6 +29,7 @@
 #include "PreferencesReload.h"
 #include "Renderer.h"
 #include "SC4Version.h"
+#include "ScreenOptions.h"
 #include "Settings.h"
 #include "UIScripts.h"
 #include "version.h"
@@ -38,6 +39,8 @@
 #include <cIGZApp.h>
 #include <cIGZCOM.h>
 #include <cIGZFrameWork.h>
+#include <cIGZWin.h>
+#include <cIGZWinMgr.h>
 #include <cISC4App.h>
 #include <cRZAutoRefCount.h>
 #include <cRZCOMDllDirector.h>
@@ -96,6 +99,15 @@ namespace optionsapi
 			InstallLaunchOptions();
 			InstallColourDepth();
 
+			// A first start takes the plugin's own screen, before the renderer asks for it as
+			// it creates the game's window
+			cIGZApp* const application = RZGetFrameWork()->Application();
+			cRZAutoRefCount<cISC4App> sc4Application;
+			if (application != nullptr && application->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()) && sc4Application->GetPreferences() != nullptr)
+			{
+				ChooseFirstStartScreen(sc4Application->GetPreferences()->videoPreferences);
+			}
+
 			InstallGraphicsRules();
 
 			// The window is built from one of the plugin's UI scripts, so it needs them first
@@ -132,14 +144,32 @@ namespace optionsapi
 			// Whether screen changes wait for the next start, which depends on the renderer
 			LogInfo("The renderer %s change the screen while the game runs.", CanApplyScreenLive() ? "can" : "cannot");
 
-			// A first start saves the desktop's size for the next one (0x44C4C9), which the
-			// game's DirectX 7 may not start at, and would then close at every start. The
-			// renderer is only known from here on. Saved now, so a crash before the game
-			// quits cannot leave the size behind.
+			// The renderer is only known from here on: a first start takes the desktop's size
+			// once the renderer starts at it, and a saved screen the game's DirectX 7 cannot
+			// start at, such as Borderless on a desktop past its limit, becomes one it can.
+			// Saved now, so a crash before the game quits cannot leave the old one behind.
 			SC4Preferences* const preferences = sc4Application->GetPreferences();
-			if (preferences != nullptr && KeepSupportedScreenSize(preferences->videoPreferences) && !sc4Application->SavePreferences())
+			if (preferences == nullptr)
 			{
-				LogWarn("SimCity 4.cfg could not be saved, so it keeps the size until the game quits.");
+				return true;
+			}
+
+			// The game's SavePreferences has no result of its own: 0x44BDB0 returns whatever
+			// its last Release left behind, so its answer is not read
+			SC4VideoPreferences& video = preferences->videoPreferences;
+			bool const isFirstStartFinished = FinishFirstStartScreen(video);
+			bool const isSizeKept = KeepSupportedScreenSize(video);
+			if (isFirstStartFinished || isSizeKept)
+			{
+				sc4Application->SavePreferences();
+			}
+
+			// The first start runs at the screen it took too, when the renderer can change it
+			cIGZWin* const mainWindow = sc4Application->GetMainWindow();
+			cIGZWinMgr* const manager = (mainWindow != nullptr) ? mainWindow->GetWindowManager() : nullptr;
+			if (isFirstStartFinished && !ApplyScreenLive(manager, { video.width, video.height }, GetWindowMode(video.bFullScreen != 0)))
+			{
+				LogInfo("The first start's screen takes effect at the next start.");
 			}
 
 			return true;
