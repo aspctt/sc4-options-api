@@ -86,7 +86,8 @@ namespace optionsapi
 
 	/**
 	 * The window mode while the video preferences say fullscreen or not. A window is a
-	 * window whatever was saved; fullscreen is borderless when that was saved.
+	 * window whatever was saved; fullscreen is borderless when that was saved, unless the
+	 * launch options ask for an exclusive one (LaunchOptions.h).
 	 */
 	WindowMode GetWindowMode(bool isFullscreen);
 

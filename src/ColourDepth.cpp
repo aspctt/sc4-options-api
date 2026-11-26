@@ -187,8 +187,8 @@ namespace optionsapi
 
 	bool InstallColourDepth(void)
 	{
-		// The game saves the depth -r set with the rest of the preferences, so a start
-		// without it finds 16 in SimCity 4.cfg and goes back to 32
+		// Only for this start: the saves keep 32 bits over the depth -r set (LaunchOptions.h),
+		// and a 16 that the stock menu saved goes back to 32 here
 		colourDepth = IsSixteenBitsLaunched() ? LAUNCH_COLOUR_DEPTH : COLOUR_DEPTH;
 		if (colourDepth == LAUNCH_COLOUR_DEPTH)
 		{

@@ -23,6 +23,7 @@
 #include "GraphicOptionsWindow.h"
 #include "GraphicsReport.h"
 #include "GraphicsRules.h"
+#include "LaunchOptions.h"
 #include "LiveScreen.h"
 #include "Logger.h"
 #include "PreferencesReload.h"
@@ -86,8 +87,11 @@ namespace optionsapi
 			LogInfo("Detected SimCity 4 version %u.", GetGameVersion());
 
 			// Before anything reads the preferences: the game asks for its screen and checks
-			// for a first start from them soon after the plugins load
-			ReloadPreferencesFromUserFolder();
+			// for a first start from them soon after the plugins load. The launch options
+			// compare the file's own preferences with the launch's, so they go before the
+			// colour depth changes either.
+			ReloadPreferences();
+			InstallLaunchOptions();
 			InstallColourDepth();
 
 			InstallGraphicsRules();

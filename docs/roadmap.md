@@ -113,13 +113,15 @@ What the game does today, and the addresses behind it, is in
 
 ### Compatibility
 
-- [ ] Launch options `-r`, `-w`, `-f`, `-d` and scvk's and scd3d11's own win
-      over the saved settings for that launch, and never replace them. Today
-      `-r`, `-w` and `-f` write the size, depth and fullscreen flag into the
-      preferences (`0x44EED0`), and SavePreferences (`0x44BDB0`) saves the
-      whole block, so a launch's screen becomes the saved one. A `-w` launch
-      also loses a saved Borderless, and with `-f` the plugin still answers
-      Borderless
+- [x] Launch options `-r`, `-w`, `-f` and `-d` win over the saved settings for
+      that launch, and never replace them. The game wrote them into the
+      preferences (`0x44EED0`) and saved the whole block (`0x44BDB0`); the
+      plugin now saves the file's own screen and renderer in their place, and
+      `-f` or `-r` gives an exclusive fullscreen over a saved Borderless
+      (2026-11-26: `-r1280x720`, `-d:Software`, `-r -f` and `-r -w` each
+      started as asked and left Borderless 2560x1440 saved, verified in game)
+- [ ] scvk's and scd3d11's own launch options keep winning for their launch
+      once the renderer choice is in
 - [x] Options saved with `-UserDir` survive a restart (2026-11-24: the game read
       `SimCity 4.cfg` before it knew the folder; the plugin reads it again while
       it loads and puts the launch options back on top, verified in game)

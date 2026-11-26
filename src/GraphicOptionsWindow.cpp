@@ -23,6 +23,7 @@
 #include "ColourDepth.h"
 #include "DropdownLists.h"
 #include "GamePatch.h"
+#include "LaunchOptions.h"
 #include "LiveScreen.h"
 #include "Logger.h"
 #include "OptionGroups.h"
@@ -1036,10 +1037,18 @@ namespace optionsapi
 			LogWarn("The Graphic Options steps could not be saved, so the next start begins from their levels.");
 		}
 
-		SetWindowMode(chosenWindowMode);
-		if (!SaveWindowMode())
+		// The screen and the window mode only count as the player's when they changed. The
+		// window opens on the screen the game runs at, which -r, -f or -w may have set for
+		// this launch alone, and accepting other choices must not save that as theirs.
+		if (isScreenChanged)
 		{
-			LogWarn("The window mode could not be saved, so a borderless window starts fullscreen next time.");
+			SetWindowMode(chosenWindowMode);
+			if (!SaveWindowMode())
+			{
+				LogWarn("The window mode could not be saved, so a borderless window starts fullscreen next time.");
+			}
+
+			KeepChosenScreen();
 		}
 
 		application->SavePreferences();

@@ -289,11 +289,40 @@ it finds no `SimCity 4.cfg` there. The game then starts from the defaults
 them over the cfg in the `-UserDir` folder, so every option was lost at each
 start. Seen in game on 2026-11-24: Waves accepted off came back on, and the cfg
 was rewritten as the game started. The plugin reads the cfg again in `OnStart`,
-once the folder is known and before `0x44CE40`: `0x44BC50` reads the file into a
-fresh default copy and only copies it over the preferences when that worked, and
-`0x44EED0` is run again after it, since the load replaces what `-r`, `-w` and
-`-f` set and the launch options only assign values. `GetAppPreferencesFilePath`
-fills in the right path at that point but returns false all the same.
+at every start, once the folder is known and before `0x44CE40`: `0x44BC50` reads
+the file into a fresh default copy and only copies it over the preferences when
+that worked, and `0x44EED0` is run again after it, since the load replaces what
+`-r`, `-w` and `-f` set and the launch options only assign values.
+`GetAppPreferencesFilePath` fills in the right path at that point but returns
+false all the same.
+
+**Launch options.** `0x44EED0` writes `-r` into the size and depth (`+0xF1C` to
+`+0xF24`), `-f` and then `-w` into the fullscreen flag (`+0xF17`), so `-w` wins,
+and `-d` into the driver the app asks for (app `+0x65C`). The value of `-d` is
+lowercased and searched for `opengl`, `soft`, `dx` and `directx`, so
+`-d:Software` works. The screen setup then writes the driver that started into
+the driver type (`0x44CE40`: 0 Software, 1 DirectX, `0xFF` OpenGL), which a start
+without `-d` picks its driver from (`0x44D189`). SavePreferences (`0x44BDB0`, slot
+17 of the app's table `0xA86AF0`, at `0xA86B34`; nothing calls it directly) writes
+the whole block at quit, on Accept and at a first start (`0x44C52C`), so a launch's
+screen and renderer became the saved ones. `-r` is also snapped to a stock size
+unless `-CustomResolution:enabled` is given: `0x44BA80` takes only a stock height
+(600, 768, 864, 1024, 1200, 1440, 1536) with at least its stock width, and
+`0x44CD70` moves anything else to the stock size of about its pixel count, so
+`-r1280x720` started at 1152x864.
+
+The plugin keeps the file's own video preferences, read between the load and
+`0x44EED0`, and replaces slot 17. While the player has not chosen another screen
+in the window, each save writes the file's size, fullscreen flag and driver type
+over the launch's for the switches given, and puts the launch's back after
+(`LaunchOptions.cpp`). The window counts a choice only when the screen or window
+mode differs from the one it opened with. A first start has no file to keep, so it
+saves what the launch asked for. `-f`, or `-r` at another size than the desktop's,
+starts exclusive fullscreen over a saved Borderless for that start; `-w` starts a
+window. Seen in game on 2026-11-26, Borderless 2560x1440 saved: `-r1280x720`,
+`-d:Software`, `-r1920x1080x32 -f` and `-r1920x1080x32 -w` each started as asked,
+and the cfg still held 2560x1440 fullscreen with DirectX and the plugin's file
+Borderless after each.
 
 **Colour depth.** The plugin sets the saved depth to 32 in `OnStart`, after the
 `-UserDir` reload, and again on Accept (`ColourDepth.cpp`). Only a launch with

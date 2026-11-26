@@ -21,6 +21,7 @@
 
 #include "ScreenOptions.h"
 #include "ColourDepth.h"
+#include "LaunchOptions.h"
 #include "Logger.h"
 #include "PreferencesFile.h"
 
@@ -205,7 +206,9 @@ namespace optionsapi
 			return WINDOW_MODE_WINDOWED;
 		}
 
-		return (savedWindowMode == WINDOW_MODE_BORDERLESS) ? WINDOW_MODE_BORDERLESS : WINDOW_MODE_FULLSCREEN;
+		// A launch's -f, or its -r at another size than the desktop's, wins for that launch
+		bool const isBorderless = savedWindowMode == WINDOW_MODE_BORDERLESS && !IsExclusiveFullscreenLaunched();
+		return isBorderless ? WINDOW_MODE_BORDERLESS : WINDOW_MODE_FULLSCREEN;
 	}
 
 	void SetWindowMode(WindowMode mode)
