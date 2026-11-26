@@ -23,7 +23,7 @@ interface declaration.
 
 ### gzcom-dll (46 files)
 
-<https://github.com/nsgomez/gzcom-dll> · Copyright (C) 2016 Nelson Gomez,
+<https://github.com/SC4SDK/gzcom-dll> (formerly `nsgomez/gzcom-dll`) · Copyright (C) 2016 Nelson Gomez,
 (C) 2024 memo, (C) 2024-2026 Nicholas Hayes, and contributors ·
 LGPL-2.1-or-later · copied at `634ca71` (2026-11-07). The first 29 files came
 at `4116330` by way of scvk's vendored copy and were re-copied at `634ca71`

@@ -50,9 +50,9 @@ the game's own parts:
 | Grid | `GZWinGrid` | 23 | Audio Options playlist |
 | Checkbox, radio button | `GZWinBtn style=radiocheck` | 251 | Every row of Graphic Options |
 
-A slider with `minmaxvalue=(0,10)` gives the eleven steps the plan needs. The
-newer gzcom-dll headers (in `reference-repositories`) declare `cIGZWinCombo`
-(selection changed is command `0xE8711255`), `cIGZWinSlider`, `cIGZWinProc`,
+A slider with `minmaxvalue=(0,10)` gives the eleven steps the plan needs.
+gzcom-dll's headers, vendored in `vendor/`, declare `cIGZWinCombo` (selection
+changed is command `0xE8711255`), `cIGZWinSlider`, `cIGZWinProc`,
 `cRZBaseWinProc` and `cIGZUIScriptService`.
 
 What the controls tell their notification target, as command messages (type 3)

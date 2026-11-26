@@ -37,8 +37,9 @@ later version, the same terms as SC4 Options API itself. See vendor/README.md fo
 a per-file provenance record.
 
   gzcom-dll: an open-source DLL Plugin SDK for SimCity 4
-  https://github.com/nsgomez/gzcom-dll
-  Copyright (C) 2016 Nelson Gomez; Copyright (C) 2024 memo; and contributors
+  https://github.com/SC4SDK/gzcom-dll
+  Copyright (C) 2016 Nelson Gomez; Copyright (C) 2024 memo;
+  Copyright (C) 2024-2026 Nicholas Hayes; and contributors
   LGPL-2.1-or-later
 
       Provides the GZCOM interface declarations that describe SimCity 4's
