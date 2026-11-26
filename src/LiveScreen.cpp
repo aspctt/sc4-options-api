@@ -21,6 +21,7 @@
 
 #include "LiveScreen.h"
 #include "GamePatch.h"
+#include "GraphicSystem.h"
 #include "Logger.h"
 #include "OptionsAPIScreen.h"
 #include "Renderer.h"
@@ -138,25 +139,6 @@ namespace optionsapi
 			uint32_t referenceCount = 0;
 		};
 
-		/**
-		 * The game's resolution as the graphic system keeps it (cGZDisplayMetrics): the size
-		 * and colour depth, then four values this leaves as they are.
-		 */
-		struct GameDisplayMetrics
-		{
-			uint32_t width;
-			uint32_t height;
-			uint32_t bitDepth;
-			uint32_t otherValues[4];
-		};
-
-		// The graphic system's functions that read and set the game's resolution (its slots
-		// 0x2C and 0xD4, GetGameMetrics and PreInitSetDesiredGameResolution). Both are
-		// __thiscall members taking the metrics by pointer and removing it from the stack
-		// (ret 4); a __fastcall function with an unused second register receives them the
-		// same way.
-		using GameMetricsFunction = void (__fastcall*)(cIGZUnknown* graphicSystem, void* edx, GameDisplayMetrics* metrics);
-
 		// The camera control's functions (cSC4CameraControl, the renderer's GetCameraControl):
 		// one takes the view's size in pixels and hands it on to the camera (__thiscall,
 		// ret 8), the other works the camera's projection out again from that size and the
@@ -219,23 +201,11 @@ namespace optionsapi
 
 	namespace
 	{
-		// The game's graphic system, and the interface of it that holds the driver
-		constexpr uint32_t GRAPHIC_SYSTEM_SERVICE_ID = 0xC416025C;
-
 		// How often the change checks whether the modal window it waits for has closed
 		constexpr UINT IDLE_CHECK_MILLISECONDS = 50;
 
-		// The game's cIGZGraphicSystem, the interface with its resolutions
-		constexpr uint32_t GZIID_cIGZGraphicSystem = 0x0073283C;
-
-		// The version the addresses below were found in
+		// The version the addresses below and in GraphicSystem.h were found in
 		constexpr uint16_t SUPPORTED_GAME_VERSION = 641;
-
-		// The graphic system's functions for the game's resolution: GetGameMetrics copies it
-		// out of 0xB17AE4, and PreInitSetDesiredGameResolution copies it in, with no check
-		// that the game is still starting
-		constexpr uintptr_t GAME_GET_GAME_METRICS = 0x0098E1D0;
-		constexpr uintptr_t GAME_SET_GAME_RESOLUTION = 0x00989E30;
 
 		// The camera control's size and projection: 0x7CB9B0 keeps the size (+0x12C) and
 		// gives it to the camera (0x7FF150), and 0x7CBE40 builds the camera's box from it at

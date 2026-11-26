@@ -121,6 +121,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\BorderlessWindow.cpp" />
     <ClCompile Include="src\ColourDepth.cpp" />
     <ClCompile Include="src\DropdownLists.cpp" />
     <ClCompile Include="src\GamePatch.cpp" />
@@ -165,6 +166,7 @@
   <ItemGroup>
     <ClInclude Include="include\OptionsAPIRenderer.h" />
     <ClInclude Include="include\OptionsAPIScreen.h" />
+    <ClInclude Include="src\BorderlessWindow.h" />
     <ClInclude Include="src\ColourDepth.h" />
     <ClInclude Include="src\DropdownLists.h" />
     <ClInclude Include="src\GamePatch.h" />

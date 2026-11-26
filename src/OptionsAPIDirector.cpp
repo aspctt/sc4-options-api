@@ -19,6 +19,7 @@
 
 //// Dependencies
 
+#include "BorderlessWindow.h"
 #include "ColourDepth.h"
 #include "GraphicOptionsWindow.h"
 #include "GraphicsReport.h"
@@ -167,7 +168,11 @@ namespace optionsapi
 				return true;
 			}
 
-			RequestChosenRenderer(sc4Application->GetPreferences()->videoPreferences);
+			// The game's own renderers have no borderless window, so they get a window that
+			// covers the monitor, asked for once the renderer is
+			SC4VideoPreferences& video = sc4Application->GetPreferences()->videoPreferences;
+			RequestChosenRenderer(video);
+			InstallBorderlessWindow(video);
 			return true;
 		}
 
@@ -200,6 +205,9 @@ namespace optionsapi
 			// leave the old one behind. A -d launch goes by the renderer drawing and leaves
 			// the saved screen to the saved choice: its next start checks it in OnStart.
 			LogRunningDriver();
+
+			// The renderer has made its window, so the plugin stops changing new ones
+			FinishBorderlessWindow();
 
 			// Without scvk or scd3d11, say once that a modern renderer is worth installing
 			InstallRendererNotice();
@@ -237,6 +245,7 @@ namespace optionsapi
 			// the one left over
 			ReleaseGraphicsRules();
 			UninstallRendererNotice();
+			UninstallBorderlessWindow();
 			return true;
 		}
 	};

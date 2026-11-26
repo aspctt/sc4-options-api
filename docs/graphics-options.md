@@ -390,9 +390,33 @@ message. The plugin then logs a warning naming the size.
 borderless window. The plugin saves Borderless as fullscreen at the desktop's
 size, which a game without it falls back to, and its name in `SC4OptionsAPI
 Preferences.ini` (`[Graphics] WindowMode`), which only counts while the cfg
-still says fullscreen. The game's own renderers have no borderless window; scvk
-and scd3d11 each make their own (scvk's notes). A renderer learns the player's
-choice from the plugin while it creates the window (next section).
+still says fullscreen. scvk and scd3d11 each make their own borderless window
+(scvk's notes), and a renderer learns the player's choice from the plugin while it
+creates the window (next section).
+
+The game's own renderers only know fullscreen, which takes the display's mode, and
+a window with a frame. DirectX 7 makes its window with the overlapped style
+`0x10CF0000` at no size, then sizes it to the frame's outer size (`0x888F50`,
+`0x889139`). Software works out the framed size too, and makes a popup
+(`0x90000000`) at the plain size when that is larger than the screen (`0x8E17C7`),
+so a window at the desktop's size is already borderless. In a window the graphic
+system then centres it in the work area, off the taskbar (`0x98B8E0`, `MoveWindow`).
+Whether to start in a window is one byte, `0xBABFB4`, set by
+`PreInitSetWindowedMode` (`cIGZGraphicSystem` +0xDC, `0x989E60`) and read once as
+the graphic system starts (`0x990880`), which starts fullscreen anyway when the
+desktop is smaller than the resolution or at another colour depth. The game sets it
+from its preferences in `0x44CE40`, before the plugins' PreFrameWorkInit.
+
+So for Legacy Hardware and Software with Borderless, the plugin asks in its
+PreFrameWorkInit for a window at the main monitor's size, leaving the preferences
+at fullscreen, and puts a hook in the exe's import of `CreateWindowExA`
+(`0xA804E8`). The two drivers' windows (classes `GDriverClass--DirectX` and
+`GDriverClass--Software`) are made as popups covering the monitor, and held there
+through `WM_WINDOWPOSCHANGING` while not minimised. scvk and scd3d11 import
+`CreateWindowExA` into their own DLLs, so their windows never pass the hook. A `-d`
+launch asked for no renderer, so it starts fullscreen as before. Seen in game on
+2026-11-27 on a 1920x1080 desktop: Software and DirectX 7 each covered the screen
+without a frame, and DirectX 7's resize to the framed size was held off.
 
 **DirectX 7's largest screen.** The game's DirectX 7 closes without a message at
 a screen wider or taller than 2048, fullscreen or windowed, unless a DirectX

@@ -93,6 +93,11 @@ What the game does today, and the addresses behind it, is in
       Borderless and a saved 1920x1080 window both come back at the next start
       with scvk, verified in game with sc4-graphics-options disabled, since it
       rewrites the screen after this plugin loads)
+- [x] Borderless with the game's own renderers too: Legacy Hardware and Software
+      start in a window covering the main monitor, made a popup as the renderer
+      creates it and held in place, where they used to take an exclusive
+      fullscreen at the desktop's size (2026-11-27, verified in game with both on
+      a 1920x1080 desktop. A `-d` launch still starts them fullscreen)
 - [x] Apply the screen size and window mode without a restart, with a renderer
       that offers `cIOptionsAPIScreenDriver` (2026-11-25: scvk, city and region
       views at every size and mode down to 800x600, verified in game). Other
