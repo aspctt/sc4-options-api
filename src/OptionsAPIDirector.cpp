@@ -29,6 +29,7 @@
 #include "PreferencesReload.h"
 #include "Renderer.h"
 #include "RendererChoice.h"
+#include "RendererNotice.h"
 #include "SC4Version.h"
 #include "ScreenOptions.h"
 #include "Settings.h"
@@ -199,6 +200,9 @@ namespace optionsapi
 			// cannot leave the old one behind.
 			LogRunningDriver();
 
+			// Without scvk or scd3d11, say once that a modern renderer is worth installing
+			InstallRendererNotice();
+
 			SC4Preferences* const preferences = sc4Application->GetPreferences();
 			if (preferences == nullptr)
 			{
@@ -231,6 +235,7 @@ namespace optionsapi
 			// Before the app releases its render properties, so the plugin's reference is not
 			// the one left over
 			ReleaseGraphicsRules();
+			UninstallRendererNotice();
 			return true;
 		}
 	};

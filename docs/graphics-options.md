@@ -542,15 +542,29 @@ it for a failed one, and reports no setup problem for a renderer the player chos
 Seen in game on 2026-11-26, with scvk and scd3d11 0.5.0 both installed: with
 nothing saved, scvk drew from the OpenGL slot; DirectX 11 chosen, scd3d11 drew
 and scvk stood by; Legacy Hardware chosen, the game's DirectX 7 drew from the
-DirectX slot at 1920x1080. scd3d11 knows nothing of the plugin yet: it makes a
-fullscreen window where Borderless was chosen, which goes black on alt-tab, and
-shows its own dialog that it could not start when another renderer draws.
+DirectX slot at 1920x1080. With Software chosen, scd3d11 drew instead; with
+scd3d11 moved aside, Software drew and scvk stood by in both slots (2026-11-27).
+scd3d11 knows nothing of the plugin yet: it makes a fullscreen window where
+Borderless was chosen, which goes black on alt-tab, shows its own dialog that it
+could not start when another renderer draws, and takes a chosen Software for the
+game's failed-start fallback. Its `LeaveSoftwareMode` runs at the end of its
+driver's `Init`, while the game loads every driver and so after the plugin
+asked; with driver type 0 and neither a `-d` switch nor SC4GraphicsOptions'
+`Driver`, it asks for the DirectX slot and sets driver type 1. scvk's own undo
+already keeps a Software start the plugin reports as chosen.
 
 The preferences' driver type read 1 again by `PostAppInit` after the plugin set
 it to `0xFF` for Vulkan; what sets it is not known. The stock window's slot 7
 (`0x78F550`) writes it from its Hardware and Software buttons, but only runs with
 that window open. The driver that starts is decided by the class, so Vulkan drew
 all the same.
+
+**Without a modern renderer.** With neither scvk nor scd3d11 loaded, the plugin
+shows a notice once, when the first region opens (`0xCBB5BB45`), in the game's
+own notification dialog (`0x78DD80`, the one sc4-dll-utilities and scvk call),
+recommending scvk. `[Graphics] ModernRendererNoticeShown` in the plugin's file
+keeps it from showing again. Seen in game on 2026-11-27, with both moved aside
+and Legacy Hardware drawing.
 
 ## Where the values come from
 

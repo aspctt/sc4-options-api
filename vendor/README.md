@@ -21,7 +21,7 @@ interface declaration.
 
 ## Provenance
 
-### gzcom-dll (45 files)
+### gzcom-dll (46 files)
 
 <https://github.com/nsgomez/gzcom-dll> · Copyright (C) 2016 Nelson Gomez,
 (C) 2024 memo, (C) 2024-2026 Nicholas Hayes, and contributors ·
@@ -44,7 +44,7 @@ when the window headers were added.
 | `include/GZCLSIDDefs.h` | Well-known class IDs |
 | `include/cIGZWin.h`, `include/cIGZWinGen.h`, `include/cIGZWinMgr.h`, `include/cIGZWinProc.h`, `include/cGZMessage.h` | The game's windows, their manager and the messages they send |
 | `include/cIGZWinBtn.h`, `include/cIGZWinSlider.h`, `include/cIGZWinCombo.h` | Buttons, checkboxes, sliders and dropdowns |
-| `include/cIGZMessage2.h`, `include/cIGZMessage2Standard.h`, `include/cIGZMessageServer2.h` | The game's message server, which hears that the preferences changed |
+| `include/cIGZMessage2.h`, `include/cIGZMessage2Standard.h`, `include/cIGZMessageServer2.h`, `include/cIGZMessageTarget2.h` | The game's message server, which hears that the preferences changed, and the targets it tells when a region opens |
 | `include/cRZBaseWinProc.h`, `src/cRZBaseWinProc.cpp` | Base window procedure |
 | `include/cIGZUIScriptService.h`, `include/cGZPersistResourceKey.h` | Building windows from the game's UI scripts |
 

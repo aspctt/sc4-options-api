@@ -108,7 +108,7 @@ What the game does today, and the addresses behind it, is in
       with dgVoodoo 2, which started DirectX 7 at 2560x1440 with every size
       offered. The game's Software renderer started at 2560x1440 and has no
       such limit)
-- [ ] Renderer choice, in this order: Vulkan, DirectX 11, Software, Legacy
+- [x] Renderer choice, in this order: Vulkan, DirectX 11, Software, Legacy
       Hardware (the game's own DirectX 7). Radio buttons are fine here too. A
       renderer whose DLL is missing stays listed but greyed out, with the mod
       named in its label: "Vulkan (SCVK Not Installed)", "DirectX 11 (SCD3D11
@@ -120,16 +120,23 @@ What the game does today, and the addresses behind it, is in
       scvk does. The 2048 limit follows the chosen renderer, not only the one
       drawing (2026-11-26: built; with scvk and scd3d11 0.5.0 installed,
       Vulkan as the default, DirectX 11 and Legacy Hardware at 1920x1080 each
-      drew as chosen, verified in game. Software is still to be tried)
-- [ ] Default Settings applies the plugin's modern defaults (the stock window's
+      drew as chosen, verified in game. With scd3d11 installed, a chosen
+      Software drew with scd3d11 instead, which scd3d11 itself switches back
+      to (2026-11-27); with scvk alone, Software drew and scvk stood by in
+      both slots, verified in game the same day)
+- [x] Default Settings applies the plugin's modern defaults (the stock window's
       already does, through `GetAutoVideoPreferences`, with 1024x768 for the
       size). Done for the sliders, the checkboxes, the screen size (the
       desktop's), the window mode (Borderless) and the renderer (the first of
-      Vulkan, DirectX 11 and Legacy Hardware that can start); the renderer is
-      not yet tried in game
+      Vulkan, DirectX 11 and Legacy Hardware that can start) (2026-11-27: from
+      Legacy Hardware at 1920x1080 fullscreen it chose Vulkan and Borderless at
+      2560x1440, verified in game)
 - [x] Changes that only take effect on the next start say so in the menu: the
       renderer and UI translucency, and the screen size and window mode when
       the renderer cannot change them live (2026-11-26, verified in game)
+- [x] With neither scvk nor scd3d11 installed, a notice recommending scvk,
+      shown once when the first region opens (2026-11-27, verified in game with
+      Legacy Hardware drawing)
 - [x] The screen size dropdown's list, at 800x600 where it scrolls, drew its
       scrollbar's background in magenta, with every renderer, and did not take
       the mouse wheel (2026-11-26: both fixed for every dropdown's list, one row
@@ -150,9 +157,10 @@ What the game does today, and the addresses behind it, is in
       game)
 - [ ] scd3d11 reads the window mode (`include/OptionsAPIScreen.h`) and the
       renderer (`include/OptionsAPIRenderer.h`): today it makes a fullscreen
-      window for Borderless, which goes black on alt-tab, and shows a dialog that
-      it could not start when another renderer was chosen. A change for scd3d11
-      itself
+      window for Borderless, which goes black on alt-tab, shows a dialog that it
+      could not start when another renderer was chosen, and takes a chosen
+      Software for a failed start, asking for its DirectX slot again. A change
+      for scd3d11 itself
 - [x] Options saved with `-UserDir` survive a restart (2026-11-24: the game read
       `SimCity 4.cfg` before it knew the folder; the plugin reads it again while
       it loads and puts the launch options back on top, verified in game)

@@ -137,6 +137,7 @@
     <ClCompile Include="src\PreferencesReload.cpp" />
     <ClCompile Include="src\Renderer.cpp" />
     <ClCompile Include="src\RendererChoice.cpp" />
+    <ClCompile Include="src\RendererNotice.cpp" />
     <ClCompile Include="src\SC4Version.cpp" />
     <ClCompile Include="src\ScreenOptions.cpp" />
     <ClCompile Include="src\Settings.cpp" />
@@ -180,6 +181,7 @@
     <ClInclude Include="src\PreferencesReload.h" />
     <ClInclude Include="src\Renderer.h" />
     <ClInclude Include="src\RendererChoice.h" />
+    <ClInclude Include="src\RendererNotice.h" />
     <ClInclude Include="src\SC4Version.h" />
     <ClInclude Include="src\ScreenOptions.h" />
     <ClInclude Include="src\Settings.h" />
