@@ -28,6 +28,7 @@
 #include "Logger.h"
 #include "OptionGroups.h"
 #include "OptionSteps.h"
+#include "Renderer.h"
 #include "SC4Version.h"
 #include "ScreenOptions.h"
 #include "SliderSteps.h"
@@ -77,6 +78,16 @@ namespace optionsapi
 			WindowMode mode;
 		};
 
+		/** What the notice beside the panel says, which decides what its button does. */
+		enum NoticeKind : uint32_t
+		{
+			// Choices that wait for the next start, which its button accepts
+			NOTICE_NEXT_START,
+
+			// Why a screen size is greyed out, which its button only closes
+			NOTICE_DIRECTX_WRAPPER,
+		};
+
 		// The game's pause helper (0x5F91C0), a plain cdecl function: whether to pause or
 		// resume, then which of four services to cover
 		using PauseForDialogFunction = void (__cdecl*)(bool isPausing, bool first, bool second, bool third, bool fourth);
@@ -118,7 +129,13 @@ namespace optionsapi
 			/** Lists the screen sizes in the dropdown, the chosen and the desktop's among them. */
 			void ListScreenSizesInDropdown(void);
 
-			/** Takes the screen size picked in the dropdown. */
+			/**
+			 * Whether a size is greyed out in the dropdown and turned away when picked: one
+			 * the renderer cannot start at, unless the window opened with it.
+			 */
+			bool IsScreenSizeBlocked(ScreenSize size) const;
+
+			/** Takes the screen size picked in the dropdown, or turns a greyed out one away. */
 			void ChooseScreenSize(void);
 
 			/** Takes a window mode. Borderless covers the whole screen, so it takes its size too. */
@@ -132,6 +149,15 @@ namespace optionsapi
 
 			/** Applies the choices, or first says which of them wait for the next start. */
 			void Accept(void);
+
+			/**
+			 * Shows the notice in the panel's place, with a text of its kind. Returns false,
+			 * leaving the panel, when the window has no notice.
+			 */
+			bool ShowNotice(NoticeKind kind, char const* text);
+
+			/** Puts the panel back in the notice's place. */
+			void HideNotice(void);
 
 			/** Saves and applies the choices, then closes the window. */
 			void ApplyAndClose(void);
@@ -161,6 +187,15 @@ namespace optionsapi
 
 			/** The sizes in the dropdown, in its order. */
 			std::vector<ScreenSize> screenSizes;
+
+			/**
+			 * The screen size the window opened with. The renderer is running at it, or
+			 * will start at it, so it stays on offer whatever the renderer's limit says.
+			 */
+			ScreenSize openedSize{};
+
+			/** What the notice says while it is shown. */
+			NoticeKind shownNotice = NOTICE_NEXT_START;
 		};
 	}
 
@@ -190,8 +225,25 @@ namespace optionsapi
 		constexpr uint32_t NOTICE_ACCEPT_BUTTON_ID = 0x7D3E5A14;
 		constexpr uint32_t NOTICE_TEXT_ID = 0x7D3E5A15;
 
-		// The notice when only UI translucency waits, the screen changing at once
+		// The notice when the screen and UI translucency wait for the next start, as the
+		// script has it, and when only UI translucency waits, the screen changing at once
+		constexpr char const* SCREEN_NOTICE = "Screen size, window mode and UI translucency changes take effect the next time you start the game.";
 		constexpr char const* TRANSLUCENCY_NOTICE = "UI translucency changes take effect the next time you start the game.";
+
+		// The notice when a greyed out screen size is picked. The text has room for about
+		// four lines.
+		constexpr char const* DIRECTX_WRAPPER_NOTICE = "DirectX 7 runs at up to 2048x2048. Larger sizes, and Borderless on a larger screen, need a DirectX wrapper such as dgVoodoo 2 or DxWrapper.";
+
+		// The notice's button, which accepts the choices for the next start's notice and
+		// only closes the wrapper's
+		constexpr char const* NOTICE_ACCEPT_CAPTION = "Accept";
+		constexpr char const* NOTICE_CLOSE_CAPTION = "OK";
+
+		// The colour a greyed out size is written in, the dropdown's own disabled one. The
+		// list draws a line that starts with #RRGGBB in that colour and leaves the code out
+		// (0x9CA4AF), though only while the list is enabled, which an open one is; a line
+		// that should start with # itself starts with ## instead (0x9CA46E).
+		constexpr char const* BLOCKED_SIZE_COLOUR = "#969696";
 		constexpr uint32_t ACCEPT_BUTTON_ID = 0x7D3E5A20;
 		constexpr uint32_t CANCEL_BUTTON_ID = 0x7D3E5A21;
 		constexpr uint32_t DEFAULT_SETTINGS_BUTTON_ID = 0x7D3E5A22;
@@ -242,7 +294,7 @@ namespace optionsapi
 		// dropdown's ID as the second; the selection itself has to be asked for (0x9CF071)
 		constexpr uint32_t SELECTION_CHANGED = cIGZWinCombo::tComboWinProcCommands::SelectionChanged;
 
-		// Room for a size written out, such as 15360x8640
+		// Room for a size written out, such as 15360x8640, after its colour code
 		constexpr size_t SCREEN_SIZE_TEXT_CAPACITY = 32;
 
 		// The result the window ends its modal loop with, as the stock window does
@@ -591,6 +643,9 @@ namespace optionsapi
 			chosenPreferences.height = desktop.height;
 		}
 
+		openedSize = { chosenPreferences.width, chosenPreferences.height };
+		shownNotice = NOTICE_NEXT_START;
+
 		// Take its messages
 		cRZAutoRefCount<cIGZWinGen> windowGeneric;
 		if (window->QueryInterface(GZIID_cIGZWinGen, windowGeneric.AsPPVoid()))
@@ -755,6 +810,12 @@ namespace optionsapi
 			return true;
 
 		case NOTICE_ACCEPT_BUTTON_ID:
+			if (shownNotice == NOTICE_DIRECTX_WRAPPER)
+			{
+				HideNotice();
+				return true;
+			}
+
 			ApplyAndClose();
 			return true;
 
@@ -819,13 +880,21 @@ namespace optionsapi
 			}
 		}
 
-		// The window modes are radio buttons in the same way, with one of the three on
+		// The window modes are radio buttons in the same way, with one of the three on.
+		// Borderless covers the desktop at its own size, so it is greyed out when the
+		// renderer cannot start at that size, and the dropdown's greyed out sizes say why.
+		bool const isBorderlessOffered = !IsScreenSizeBlocked(DesktopScreenSize());
 		for (WindowModeControl const& windowModeButton : WINDOW_MODE_BUTTONS)
 		{
 			cRZAutoRefCount<cIGZWinBtn> button;
 			if (!window->GetChildAsRecursive(windowModeButton.controlId, GZIID_cIGZWinBtn, button.AsPPVoid()))
 			{
 				continue;
+			}
+
+			if (windowModeButton.mode == WINDOW_MODE_BORDERLESS)
+			{
+				button->AsIGZWin()->SetFlag(cIGZWin::WinFlag_Enabled, isBorderlessOffered);
 			}
 
 			if (windowModeButton.mode == chosenWindowMode)
@@ -899,12 +968,21 @@ namespace optionsapi
 		dropdown->RemoveAllStrings();
 		for (size_t index = 0; index < screenSizes.size(); ++index)
 		{
+			// A size the renderer cannot start at stays listed, greyed out, so the list does
+			// not look as if the display were missing it
+			ScreenSize const& size = screenSizes[index];
 			char text[SCREEN_SIZE_TEXT_CAPACITY];
-			snprintf(text, sizeof(text), "%ux%u", screenSizes[index].width, screenSizes[index].height);
+			snprintf(text, sizeof(text), "%s%ux%u", IsScreenSizeBlocked(size) ? BLOCKED_SIZE_COLOUR : "", size.width, size.height);
 			dropdown->InsertString(cRZBaseString(text), static_cast<int32_t>(index));
 		}
 
 		LogDebug("Listed %zu screen sizes in the Graphic Options window.", screenSizes.size());
+	}
+
+	bool cGraphicOptionsWinProc::IsScreenSizeBlocked(ScreenSize size) const
+	{
+		bool const isOpenedSize = size.width == openedSize.width && size.height == openedSize.height;
+		return !isOpenedSize && !IsScreenSizeSupported(size);
 	}
 
 	void cGraphicOptionsWinProc::ChooseScreenSize(void)
@@ -922,7 +1000,22 @@ namespace optionsapi
 			return;
 		}
 
+		// A greyed out size goes back to the one chosen before, without telling the window,
+		// which would come back here, and the notice says why
 		ScreenSize const& size = screenSizes[static_cast<size_t>(selection)];
+		if (IsScreenSizeBlocked(size))
+		{
+			int32_t const chosenIndex = FindScreenSize(screenSizes, chosenPreferences.width, chosenPreferences.height);
+			if (chosenIndex >= 0)
+			{
+				dropdown->SetSelection(chosenIndex, false);
+			}
+
+			LogDebug("%ux%u was turned away: the renderer cannot start at it.", size.width, size.height);
+			ShowNotice(NOTICE_DIRECTX_WRAPPER, DIRECTX_WRAPPER_NOTICE);
+			return;
+		}
+
 		chosenPreferences.width = size.width;
 		chosenPreferences.height = size.height;
 	}
@@ -961,8 +1054,18 @@ namespace optionsapi
 			SetPreferenceLevel(chosenPreferences, checkbox.group, DefaultOptionLevel(checkbox.group));
 		}
 
-		// The whole screen, at its own size
-		ChooseWindowMode(DEFAULT_WINDOW_MODE);
+		// The whole screen, at its own size, or fullscreen at the largest size the renderer
+		// starts at when the screen's own is past it
+		if (!IsScreenSizeBlocked(DesktopScreenSize()))
+		{
+			ChooseWindowMode(DEFAULT_WINDOW_MODE);
+			return;
+		}
+
+		ScreenSize const largest = LargestSupportedScreenSize();
+		chosenPreferences.width = largest.width;
+		chosenPreferences.height = largest.height;
+		ChooseWindowMode(WINDOW_MODE_FULLSCREEN);
 	}
 
 	bool cGraphicOptionsWinProc::IsScreenChanged(SC4VideoPreferences const& saved) const
@@ -991,23 +1094,57 @@ namespace optionsapi
 			return;
 		}
 
+		// Without the notice there is nothing to wait for
+		if (!ShowNotice(NOTICE_NEXT_START, isScreenWaiting ? SCREEN_NOTICE : TRANSLUCENCY_NOTICE))
+		{
+			ApplyAndClose();
+		}
+	}
+
+	bool cGraphicOptionsWinProc::ShowNotice(NoticeKind kind, char const* text)
+	{
 		cIGZWin* const panel = window->GetChildWindowFromID(PANEL_ID);
 		cIGZWin* const notice = window->GetChildWindowFromID(NOTICE_ID);
 		if (panel == nullptr || notice == nullptr)
 		{
-			ApplyAndClose();
-			return;
+			LogWarn("The Graphic Options window has no notice, so it was not shown.");
+			return false;
 		}
 
-		// The script's text names all three, for a renderer that changes nothing live
+		// Each kind sets both, since the notices take turns in the one box
 		cIGZWin* const noticeText = notice->GetChildWindowFromIDRecursive(NOTICE_TEXT_ID);
-		if (!isScreenWaiting && noticeText != nullptr)
+		if (noticeText != nullptr)
 		{
-			noticeText->SetCaption(cRZBaseString(TRANSLUCENCY_NOTICE));
+			noticeText->SetCaption(cRZBaseString(text));
 		}
 
+		cIGZWin* const noticeButton = notice->GetChildWindowFromIDRecursive(NOTICE_ACCEPT_BUTTON_ID);
+		if (noticeButton != nullptr)
+		{
+			noticeButton->SetCaption(cRZBaseString((kind == NOTICE_DIRECTX_WRAPPER) ? NOTICE_CLOSE_CAPTION : NOTICE_ACCEPT_CAPTION));
+		}
+
+		shownNotice = kind;
 		panel->HideWindow();
 		notice->ShowWindow();
+		return true;
+	}
+
+	void cGraphicOptionsWinProc::HideNotice(void)
+	{
+		cIGZWin* const panel = window->GetChildWindowFromID(PANEL_ID);
+		cIGZWin* const notice = window->GetChildWindowFromID(NOTICE_ID);
+		if (notice != nullptr)
+		{
+			notice->HideWindow();
+		}
+
+		if (panel != nullptr)
+		{
+			panel->ShowWindow();
+		}
+
+		shownNotice = NOTICE_NEXT_START;
 	}
 
 	void cGraphicOptionsWinProc::ApplyAndClose(void)

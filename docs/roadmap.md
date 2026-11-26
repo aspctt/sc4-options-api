@@ -94,11 +94,23 @@ What the game does today, and the addresses behind it, is in
       that offers `cIOptionsAPIScreenDriver` (2026-11-25: scvk, city and region
       views at every size and mode down to 800x600, verified in game). Other
       renderers keep the next start; scd3d11 could take up the same contract
+- [x] The game's DirectX 7 closes at a screen wider or taller than 2048 unless a
+      DirectX wrapper (a `ddraw.dll` beside the game) stands in. With it drawing
+      and no wrapper, larger sizes stay listed but greyed out, picking one
+      shows a notice naming dgVoodoo 2 and DxWrapper, Borderless is greyed out
+      on a larger desktop, Default Settings picks fullscreen at the largest
+      size that fits, and a first start's saved size is moved to fit
+      (2026-11-26, verified in game at 1920x1080 fullscreen and windowed. The
+      game's Software renderer started at 2560x1440 and has no such limit)
 - [ ] Renderer choice, in this order: Vulkan, DirectX 11, Software, Legacy
       Hardware (the game's own DirectX 7). Radio buttons are fine here too. A
       renderer whose DLL is missing stays listed but greyed out, with the mod
       named in its label: "Vulkan (SCVK Not Installed)", "DirectX 11 (SCD3D11
-      Not Installed)"
+      Not Installed)". Vulkan starts the game's OpenGL slot and DirectX 11 its
+      DirectX slot. scvk takes the DirectX slot too, so that a player who
+      installs nothing else gets Vulkan, so Legacy Hardware needs scvk to leave
+      that slot to the game. The 2048 limit then follows the chosen renderer,
+      not only the one drawing
 - [ ] Default Settings applies the plugin's modern defaults (the stock window's
       already does, through `GetAutoVideoPreferences`, with 1024x768 for the
       size). Done for the sliders, the checkboxes, the screen size (the

@@ -27,6 +27,7 @@
 #include "LiveScreen.h"
 #include "Logger.h"
 #include "PreferencesReload.h"
+#include "Renderer.h"
 #include "SC4Version.h"
 #include "Settings.h"
 #include "UIScripts.h"
@@ -40,6 +41,7 @@
 #include <cISC4App.h>
 #include <cRZAutoRefCount.h>
 #include <cRZCOMDllDirector.h>
+#include <SC4Preferences.h>
 
 #include <stdint.h>
 
@@ -129,6 +131,17 @@ namespace optionsapi
 
 			// Whether screen changes wait for the next start, which depends on the renderer
 			LogInfo("The renderer %s change the screen while the game runs.", CanApplyScreenLive() ? "can" : "cannot");
+
+			// A first start saves the desktop's size for the next one (0x44C4C9), which the
+			// game's DirectX 7 may not start at, and would then close at every start. The
+			// renderer is only known from here on. Saved now, so a crash before the game
+			// quits cannot leave the size behind.
+			SC4Preferences* const preferences = sc4Application->GetPreferences();
+			if (preferences != nullptr && KeepSupportedScreenSize(preferences->videoPreferences) && !sc4Application->SavePreferences())
+			{
+				LogWarn("SimCity 4.cfg could not be saved, so it keeps the size until the game quits.");
+			}
+
 			return true;
 		}
 

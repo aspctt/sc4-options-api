@@ -23,6 +23,7 @@
 #include "GamePatch.h"
 #include "Logger.h"
 #include "OptionsAPIScreen.h"
+#include "Renderer.h"
 #include "SC4Version.h"
 
 #include <cIGZApp.h>
@@ -48,20 +49,6 @@ namespace optionsapi
 
 	namespace
 	{
-		/**
-		 * The one function of the game's cIGZGraphicSystem2 this needs, the first after
-		 * cIGZUnknown's (0x98D9C0 calls it at 0xC to reach the driver for its video modes).
-		 *
-		 * The driver is a cIGZGDriver, which starts with cIGZUnknown like every GZCOM
-		 * interface, so it is declared as that: the plugin only ever asks it for another
-		 * interface. The game hands it out without a reference, as 0x98D9C0 releases none.
-		 */
-		class cIGZGraphicSystem2Driver : public cIGZUnknown
-		{
-		public:
-			virtual cIGZUnknown* GetGDriver(void) = 0;
-		};
-
 		/**
 		 * The start of the game's 3D renderer (cISC43DRender), up to the functions this
 		 * needs. The city's view and the region view each draw through one.
@@ -234,7 +221,6 @@ namespace optionsapi
 	{
 		// The game's graphic system, and the interface of it that holds the driver
 		constexpr uint32_t GRAPHIC_SYSTEM_SERVICE_ID = 0xC416025C;
-		constexpr uint32_t GZIID_cIGZGraphicSystem2 = 0xC47B747C;
 
 		// How often the change checks whether the modal window it waits for has closed
 		constexpr UINT IDLE_CHECK_MILLISECONDS = 50;
@@ -382,13 +368,7 @@ namespace optionsapi
 		/** The renderer's screen interface, when the renderer drawing the game has one. */
 		bool FindScreenDriver(cRZAutoRefCount<cIOptionsAPIScreenDriver>& screenDriver)
 		{
-			cRZAutoRefCount<cIGZGraphicSystem2Driver> graphicSystem;
-			if (!RZGetFrameWork()->GetSystemService(GRAPHIC_SYSTEM_SERVICE_ID, GZIID_cIGZGraphicSystem2, graphicSystem.AsPPVoid()))
-			{
-				return false;
-			}
-
-			cIGZUnknown* const driver = graphicSystem->GetGDriver();
+			cIGZUnknown* const driver = GetRunningDriver();
 			return driver != nullptr && driver->QueryInterface(GZIID_cIOptionsAPIScreenDriver, screenDriver.AsPPVoid());
 		}
 

@@ -135,6 +135,7 @@
     <ClCompile Include="src\OptionsAPIDirector.cpp" />
     <ClCompile Include="src\PreferencesFile.cpp" />
     <ClCompile Include="src\PreferencesReload.cpp" />
+    <ClCompile Include="src\Renderer.cpp" />
     <ClCompile Include="src\SC4Version.cpp" />
     <ClCompile Include="src\ScreenOptions.cpp" />
     <ClCompile Include="src\Settings.cpp" />
@@ -167,13 +168,14 @@
     <ClInclude Include="src\GraphicOptionsWindow.h" />
     <ClInclude Include="src\GraphicsReport.h" />
     <ClInclude Include="src\GraphicsRules.h" />
-    <ClInclude Include="src\LiveScreen.h" />
     <ClInclude Include="src\LaunchOptions.h" />
+    <ClInclude Include="src\LiveScreen.h" />
     <ClInclude Include="src\Logger.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />
     <ClInclude Include="src\PreferencesFile.h" />
     <ClInclude Include="src\PreferencesReload.h" />
+    <ClInclude Include="src\Renderer.h" />
     <ClInclude Include="src\SC4Version.h" />
     <ClInclude Include="src\ScreenOptions.h" />
     <ClInclude Include="src\Settings.h" />

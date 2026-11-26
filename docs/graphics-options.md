@@ -228,7 +228,11 @@ radio buttons choose Fullscreen, Borderless or Windowed. Borderless greys the
 dropdown out and takes the desktop's size. Both take effect as the window
 closes when the renderer can change the screen (see below), otherwise at the
 next start, which the notice then says. Accept keeps the colour depth at 32
-bits.
+bits. With the game's own DirectX 7 and no DirectX wrapper, sizes wider or taller
+than 2048 stay listed but greyed out, picking one brings up the notice saying a
+wrapper is needed, and Borderless is greyed out on a desktop past 2048 (see
+"DirectX 7's largest screen" below). Default Settings then picks fullscreen at
+the largest size that fits instead of Borderless.
 
 **Dropdown lists.** A dropdown opens its choices as a list box of its own
 (`cGZWinListBox`, window table `0xAE1780`, ID `0x53430D99`, made at `0x9CF3C8`). A
@@ -252,6 +256,13 @@ one too:
 
 Seen in game on 2026-11-26: no magenta, and one row per notch over the rows and
 over the scrollbar. Every other list box and scrollbar keeps its table untouched.
+
+The list box has one set of text colours for all its lines (`SetFontColor`, the
+Mac build's names), but a line that starts with `#RRGGBB` is drawn in that colour
+and shown without the code (`0x9CA4AF`, read with `#%02x%02x%02x`); `##` stands
+for a `#` of its own (`0x9CA46E`). That only holds while the list is enabled, and
+a disabled one leaves the code out all the same (`0x9CA5A0`). The screen size
+dropdown greys its sizes that way, in its own disabled colour (150,150,150).
 
 **Saving.** `SimCity 4.cfg` keeps each row's nearest stock level (steps 0 to 2
 Low, 3 to 7 Medium, 8 to 10 High), so the game, other plugins and a game without
@@ -358,6 +369,30 @@ Preferences.ini` (`[Graphics] WindowMode`), which only counts while the cfg
 still says fullscreen. The game's own renderers have no borderless window; scvk
 and scd3d11 each make their own (scvk's notes). A renderer learns the player's
 choice from the plugin while it creates the window (next section).
+
+**DirectX 7's largest screen.** The game's DirectX 7 closes without a message at
+a screen wider or taller than 2048, fullscreen or windowed, unless a DirectX
+wrapper (dgVoodoo 2, DxWrapper) stands in for DirectX. sc4-graphics-options' README
+gives the same limit, and scvk's DirectX comparison runs had to stay at 1920x1080
+for it. A wrapper is a `ddraw.dll` beside `SimCity 4.exe`, which Windows loads
+before its own, since `ddraw.dll` is not one of its known DLLs.
+
+Which renderer draws is only known from the driver in use. The game picks it by
+class ID from three slots, and plugins take them over: scvk the OpenGL one, and the
+DirectX one too so that it draws without any other setup, giving that one back to
+the game's DirectX 7 when Vulkan is missing (`CreateDirectXSlotDriver`); scd3d11
+the DirectX one. The plugin asks the graphic system for its driver (`GetGDriver`,
+the first function of `cIGZGraphicSystem2` after cIGZUnknown's) and compares the
+object's virtual table with the game's DirectX 7 driver's, `0xAC4660`: its factory
+(`0x886700`) hands out the object at +0xC, which is also what it gives for
+cIGZGDriver (`0x882A47`), and its constructor (`0x885F90`) puts that table there.
+The answer is kept from the first time the driver is there.
+
+A first start saves the desktop's size for the next one (`0x44C4C9`), which with
+DirectX 7 on a larger desktop would close the game at every start after it. So in
+`PostAppInit`, the first point where the driver is known, a saved size the
+renderer cannot start at moves to the largest size the display offers that fits,
+of the desktop's shape where there is one, and is saved at once.
 
 ## Changing the screen while the game runs
 
