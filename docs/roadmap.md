@@ -100,8 +100,10 @@ What the game does today, and the addresses behind it, is in
       shows a notice naming dgVoodoo 2 and DxWrapper, Borderless is greyed out
       on a larger desktop, Default Settings picks fullscreen at the largest
       size that fits, and a first start's saved size is moved to fit
-      (2026-11-26, verified in game at 1920x1080 fullscreen and windowed. The
-      game's Software renderer started at 2560x1440 and has no such limit)
+      (2026-11-26, verified in game at 1920x1080 fullscreen and windowed, and
+      with dgVoodoo 2, which started DirectX 7 at 2560x1440 with every size
+      offered. The game's Software renderer started at 2560x1440 and has no
+      such limit)
 - [ ] Renderer choice, in this order: Vulkan, DirectX 11, Software, Legacy
       Hardware (the game's own DirectX 7). Radio buttons are fine here too. A
       renderer whose DLL is missing stays listed but greyed out, with the mod

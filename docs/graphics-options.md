@@ -375,7 +375,9 @@ a screen wider or taller than 2048, fullscreen or windowed, unless a DirectX
 wrapper (dgVoodoo 2, DxWrapper) stands in for DirectX. sc4-graphics-options' README
 gives the same limit, and scvk's DirectX comparison runs had to stay at 1920x1080
 for it. A wrapper is a `ddraw.dll` beside `SimCity 4.exe`, which Windows loads
-before its own, since `ddraw.dll` is not one of its known DLLs.
+before its own, since `ddraw.dll` is not one of its known DLLs. Seen in game on
+2026-11-26: with dgVoodoo 2's `DDraw.dll` and `D3DImm.dll` in `Apps`, DirectX 7
+started at 2560x1440 and the window offered every size and Borderless.
 
 Which renderer draws is only known from the driver in use. The game picks it by
 class ID from three slots, and plugins take them over: scvk the OpenGL one, and the
