@@ -81,6 +81,12 @@ namespace optionsapi
 		constexpr size_t LIST_CONTROL_OFFSET = 0xD8;
 		constexpr uintptr_t GAME_GET_TOP_ROW = 0x009CDC23;
 		constexpr uintptr_t GAME_SET_TOP_ROW = 0x009C8DD1;
+
+		// The list control's row count, which its slot 0x78 returns (0x9C8F69), and how many
+		// rows it shows, which fitting the list to its rows sets (0x9C90AD, the count when
+		// they all fit, 0x9C90F0 the rows the height holds when they do not)
+		constexpr size_t LINE_COUNT_OFFSET = 0x8C;
+		constexpr size_t VISIBLE_LINE_COUNT_OFFSET = 0x24;
 	}
 
 	//// State
@@ -136,9 +142,21 @@ namespace optionsapi
 			}
 
 			// The list control is a base of the list box object, at a fixed place in it; read
-			// through bytes, since the plugin has no type for it. A turn away from the player
-			// shows the row above, as everywhere in Windows.
-			void* const listControl = reinterpret_cast<uint8_t*>(list) + LIST_CONTROL_OFFSET;
+			// through bytes, since the plugin has no type for it
+			uint8_t* const listControl = reinterpret_cast<uint8_t*>(list) + LIST_CONTROL_OFFSET;
+
+			// A list that shows every row has nothing to scroll. The setter only keeps the
+			// top row from passing the last full page when there are more rows than shown,
+			// so in a list that fits, each notch went on into empty rows (2026-11-26, in game,
+			// with the 21 screen sizes at 1920x1080).
+			int32_t lineCount = 0;
+			int32_t visibleLineCount = 0;
+			if (!ReadGameMemory(listControl + LINE_COUNT_OFFSET, lineCount) || !ReadGameMemory(listControl + VISIBLE_LINE_COUNT_OFFSET, visibleLineCount) || lineCount <= visibleLineCount)
+			{
+				return true;
+			}
+
+			// A turn away from the player shows the row above, as everywhere in Windows
 			int32_t const topRow = GameFunction<GetTopRowFunction>(GAME_GET_TOP_ROW)(listControl, nullptr);
 			GameFunction<SetTopRowFunction>(GAME_SET_TOP_ROW)(listControl, nullptr, (turn > 0) ? topRow - 1 : topRow + 1);
 			return true;
