@@ -182,8 +182,10 @@ What the game does today, and the addresses behind it, is in
       or after this plugin (2026-11-27: with its ini at Borderless 2560x1440,
       both orders logged it left out, `-w -r1600x900x32` started a 1600x900
       window, and `SimCity 4.cfg` stayed as saved, verified in game)
-- [ ] Decide whether the packages should also mark the two plugins incompatible
-- [ ] Release 0.1.0 with a README for players
+- [x] Decide whether the packages should also mark the two plugins incompatible:
+      no (2026-11-27, see Decided)
+- [ ] Release 0.1.0 with a README for players, and a `conflicts` line on the
+      sc4pac package recommending that sc4-graphics-options be uninstalled
 
 ## Phase 2: Play options
 
@@ -208,3 +210,10 @@ What the game does today, and the addresses behind it, is in
   game always runs at 32-bit. Every modern renderer does, scvk already forces
   it, and 16-bit only remains as a fallback when a fullscreen size is not
   listed.
+- sc4-graphics-options is not marked incompatible (2026-11-27): the plugin
+  leaves it out whichever loads first, nothing in the channel depends on it,
+  and its package is someone else's. SC4 Options API's own package says in its
+  `conflicts` line that it replaces sc4-graphics-options, which can be
+  uninstalled, with `-Intro:off` and `-gp` for its intro and pause settings.
+  Uninstalling is still worth it while scvk and scd3d11 read
+  `SC4GraphicsOptions.ini` on their own.
