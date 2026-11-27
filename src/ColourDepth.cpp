@@ -146,9 +146,10 @@ namespace optionsapi
 			}
 
 			// The push's opcode is checked with its value, so a byte that only happens to be 16
-			// is never changed. sc4-graphics-options changes the same value when it loads
-			// first, which leaves the patch out, with fullscreen 32-bit all the same. The push
-			// takes a single byte, which 32 fits.
+			// is never changed, and one another plugin changed first leaves the patch out.
+			// sc4-graphics-options patches the same value, but only from its PreFrameWorkInit,
+			// which GraphicsOptionsGuard keeps from running. The push takes a single byte,
+			// which 32 fits.
 			directX7DepthPatch = GamePatch::Bytes(DIRECTX7_DISPLAY_DEPTH_PUSH, { PUSH_BYTE, DIRECTX7_ORIGINAL_DEPTH }, { PUSH_BYTE, static_cast<uint8_t>(COLOUR_DEPTH) });
 			if (!directX7DepthPatch.IsOriginal())
 			{

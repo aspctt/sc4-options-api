@@ -22,6 +22,7 @@
 #include "BorderlessWindow.h"
 #include "ColourDepth.h"
 #include "GraphicOptionsWindow.h"
+#include "GraphicsOptionsGuard.h"
 #include "GraphicsReport.h"
 #include "GraphicsRules.h"
 #include "LaunchOptions.h"
@@ -118,6 +119,10 @@ namespace optionsapi
 			LogInfo("SC4 Options API %s loaded.", OPTIONS_API_VERSION_STRING);
 			LogInfo("Detected SimCity 4 version %u.", GetGameVersion());
 
+			// sc4-graphics-options sets the same settings, so it is kept from setting any,
+			// before the game runs its hooks
+			InstallGraphicsOptionsGuard(*com);
+
 			// Before anything reads the preferences: the game asks for its screen and checks
 			// for a first start from them soon after the plugins load. The launch options
 			// compare the file's own preferences with the launch's, so they go before the
@@ -158,8 +163,11 @@ namespace optionsapi
 
 		bool PreFrameWorkInit(void) override
 		{
-			// Every plugin is loaded by now, so the renderers' DLLs can be looked for, and no
-			// service has started, so the graphic system has no driver yet
+			// Every plugin is loaded by now, so none needs watching for sc4-graphics-options and
+			// the renderers' DLLs can be looked for. No service has started, so the graphic
+			// system has no driver yet.
+			FinishGraphicsOptionsGuard();
+
 			cIGZApp* const application = RZGetFrameWork()->Application();
 			cRZAutoRefCount<cISC4App> sc4Application;
 			if (application == nullptr || !application->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()) || sc4Application->GetPreferences() == nullptr)

@@ -374,8 +374,9 @@ What each renderer makes of the depth:
 | DirectX 7 | Fullscreen always set a 16-bit display mode: its context setup (`0x8876C0`) pushes 16 at `0x887737` whatever was asked, and the context hands it to `IDirectDraw7::SetDisplayMode` when fullscreen (`0x88BFC0`). The plugin changes that push to 32, except on a 16-bit start. A window takes the desktop's depth |
 
 So neither the stock menu's 32-bit choice nor `-r` gave a 32-bit fullscreen with
-DirectX 7. sc4-graphics-options patches the same push; when it already has, the
-plugin logs that and leaves it. Seen in game on 2026-11-26, DirectX 7 fullscreen
+DirectX 7. sc4-graphics-options patches the same push, but the plugin keeps it
+from running at all (Leaving sc4-graphics-options out, below); a push something
+else changed first is logged and left alone. Seen in game on 2026-11-26, DirectX 7 fullscreen
 at 1920x1080: with the patch, no 16-bit banding.
 
 A 16-bit fullscreen start needs Windows to list a 16-bit mode at that size: the
@@ -786,11 +787,58 @@ stock values (`OptionGroups.cpp`).
 
 - **sc4-graphics-options** (0xC0000054, LGPL-2.1 only) sets the driver, window
   mode, resolution and colour depth from its own ini in `PreFrameWorkInit`, and
-  writes them into the preferences. Both plugins writing the video preferences
-  would fight, so one has to defer to the other. Its code cannot be copied here:
-  2.1-only would pin this project's license.
+  writes them into the preferences and saves them. Both plugins writing the video
+  preferences would fight, so the plugin leaves it out (next section). Its code
+  cannot be copied here: 2.1-only would pin this project's license.
 - **scvk** and **scd3d11** claim the OpenGL and DirectX driver slots and read
   `-r`, `-w`, `-f`, `-d` and their own switches. scvk already defers to
   sc4-graphics-options' `Driver` and `WindowMode`.
 - **SC4DisableFpsLimits**, **SC4CPUOptions**: frame pacing only, no overlap
   found yet.
+
+### Leaving sc4-graphics-options out
+
+Everything sc4-graphics-options changes, it changes from its framework hooks, from
+1.3.0 to 1.4.1: in `PreFrameWorkInit` the video preferences (saved), the
+resolution and window mode it asks the graphic system for, the default driver,
+pausing on focus loss, a Detours hook on window creation for its borderless mode,
+DirectX 7's 16-bit push (`0x887738`) and `-Intro:off`; in `PostAppInit` the
+render properties for ForceDrawOnScroll. Its director's `OnStart` only adds the
+hook, and its constructor only reads its ini and starts its log. With the hook
+out of the framework, it stays loaded and changes nothing.
+
+How the game loads plugins decides when the hook can be taken out:
+
+- The framework's start (`0x87AF13`) calls the app's `PreFrameWorkInit`
+  (`cSC4App`, `0x452360`), which loads the plugins folder by folder (`0x451260`),
+  then at once the hooks' `PreFrameWorkInit` (`0x87A286`).
+- Each plugin goes through cGZCOM's `AddLibrary` (slot `0xAC337C`, `0x87C081`):
+  the DLL is loaded, its director's `InitializeCOM` and `EnumClassObjects` run,
+  then its `OnStart`, before the next file. Within the game's Plugins folder they
+  came in name order on 2026-11-27, so `SC4GraphicsOptions.dll` loaded before
+  `SC4OptionsAPI.dll`, and after it when the plugin was named `SC4AOptionsAPI.dll`.
+- The hooks run from a copy of the list (`0x87A178`), taken while a flag at
+  framework `+0xD4` makes `AddHook` and `RemoveHook` refuse. A hook taken out
+  from inside another hook's `PreFrameWorkInit` still runs.
+
+So the plugin lists the libraries in its `OnStart` (cIGZCOM's
+`EnumerateLibraries`, the array version at slot 0x34, `0x87B6C4`, which adds a
+reference to each), and until its own `PreFrameWorkInit` it puts its function
+in the `AddLibrary` slot to check each plugin loaded after it.
+sc4-graphics-options is the library whose DLL's version resource gives
+`SC4GraphicsOptions.dll` as its original file name. Its director's
+`QueryInterface` for cIGZFrameWorkHooks (`0x03FA40BF`) gives the object it added
+to the framework, and `RemoveHook` takes it out (`GraphicsOptionsGuard.cpp`).
+
+The director ID would identify it too, but asking for it is not safe.
+`GetDirectorID` is slot 13 of every one of the game's own directors, and
+gzcom-dll put it there only in September 2026 (`bf7a0e5`). Plugins built before
+have `AddDirector` in slot 13 and `GetDirectorID` after their destructor, at 17.
+Calling slot 13 of SC4AutoSave's director closed the game as it loaded
+(2026-11-27). `QueryInterface`, slot 0, is the same in every director.
+
+Seen in game on 2026-11-27, with sc4-graphics-options 1.3.0 set to Borderless at
+2560x1440 and no intro: loaded before the plugin and after it, it was logged as
+left out each time. `-w -r1600x900x32 -CustomResolution:enabled` started a
+1600x900 window, a start without them kept the saved Borderless, and `SimCity
+4.cfg` was not written. Its log held only its header.

@@ -172,14 +172,17 @@ What the game does today, and the addresses behind it, is in
 - [x] Options saved with `-UserDir` survive a restart (2026-11-24: the game read
       `SimCity 4.cfg` before it knew the folder; the plugin reads it again while
       it loads and puts the launch options back on top, verified in game)
-- [ ] sc4-graphics-options, last before the release: with this plugin installed,
+- [x] sc4-graphics-options, last before the release: with this plugin installed,
       none of its settings may take effect. It writes the video preferences and
       inserts `-Intro:off` in `PreFrameWorkInit`, hooks window creation for
       borderless, patches the DirectX 7 colour depth (0x887738), sets pausing
       on focus loss, and sets render properties in `PostAppInit` for
-      ForceDrawOnScroll. Find a way to keep all of that from happening (stop
-      its director from hooking the framework, or undo each change after it),
-      then decide whether the packages should also be marked incompatible
+      ForceDrawOnScroll. All of it runs from its one framework hook, which the
+      plugin takes out before the game runs the hooks, whether it loads before
+      or after this plugin (2026-11-27: with its ini at Borderless 2560x1440,
+      both orders logged it left out, `-w -r1600x900x32` started a 1600x900
+      window, and `SimCity 4.cfg` stayed as saved, verified in game)
+- [ ] Decide whether the packages should also mark the two plugins incompatible
 - [ ] Release 0.1.0 with a README for players
 
 ## Phase 2: Play options

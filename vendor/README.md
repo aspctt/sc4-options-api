@@ -21,7 +21,7 @@ interface declaration.
 
 ## Provenance
 
-### gzcom-dll (47 files)
+### gzcom-dll (48 files)
 
 <https://github.com/SC4SDK/gzcom-dll> (formerly `nsgomez/gzcom-dll`) · Copyright (C) 2016 Nelson Gomez,
 (C) 2024 memo, (C) 2024-2026 Nicholas Hayes, and contributors ·
@@ -30,11 +30,13 @@ at `4116330` by way of scvk's vendored copy and were re-copied at `634ca71`
 when the window headers were added. At `74a527c` every file was checked
 against upstream again, and only `cRZBaseWinProc` had changed: it now takes
 its reference count from `cRZUnknown`, which was added with it.
+`cIGZCOMLibrary.h` came at `74a527c` too, later, to find another plugin
+among the libraries the game has loaded.
 
 | Path | Role |
 |---|---|
 | `include/cIGZUnknown.h` | COM base interface |
-| `include/cIGZCOM.h`, `include/cIGZCOMDirector.h` | COM registration |
+| `include/cIGZCOM.h`, `include/cIGZCOMDirector.h`, `include/cIGZCOMLibrary.h` | COM registration, and the libraries the game has loaded |
 | `include/cRZCOMDllDirector.h`, `src/cRZCOMDllDirector.cpp` | DLL entry point and class-object registration |
 | `include/cIGZFrameWork.h`, `include/cIGZFrameWorkHooks.h` | Game lifecycle hooks |
 | `include/cIGZApp.h`, `include/cISC4App.h` | The game's application object, which owns the preferences and the render properties |

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A renderer choice: Vulkan (scvk), DirectX 11 (scd3d11), Software or Legacy Hardware, the game's own DirectX 7, which also works with scvk or scd3d11 installed; a renderer that is not installed is greyed out and says so, and the change takes effect at the next start
 - With nothing chosen, the first of Vulkan, DirectX 11 and Legacy Hardware that is installed, which Default Settings picks too
 - A one-time notice recommending scvk when neither scvk nor scd3d11 is installed
+- sc4-graphics-options is left out when it is installed too, so none of its settings fight the Graphic Options window's; the log says so
 - `include/OptionsAPIScreen.h`, for renderers to read the window mode and change the screen while the game runs
 - `include/OptionsAPIRenderer.h`, for renderers to read which renderer the player chose
 - The log lists the game's video preferences, and with `LogLevel=debug` every graphics setting and each level the game applies

@@ -66,6 +66,12 @@ game handles its graphics options is in
 
 Made for SimCity 4 version 641, the latest patch.
 
+sc4-graphics-options does the same job, so with both installed SC4 Options API
+leaves it out, and nothing in `SC4GraphicsOptions.ini` changes the game any
+more. It can be removed. Its intro and pause settings go with it: add
+`-Intro:off` to the game's launch options to skip the intro, or `-gp` to pause
+when the game loses focus.
+
 ## Building
 
 Open `SC4OptionsAPI.sln` in Visual Studio 2022 or later with the C++ desktop
