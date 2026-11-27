@@ -1,0 +1,46 @@
+# SC4OptionsAPI.log already names the game's version, the renderer that drew, the screen and
+# the graphics levels, so the form only asks for what the log leaves out.
+
+name: Bug report
+description: Crash, wrong setting, menu glitch or other problem with SC4 Options API
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead. Screenshots help with menu glitches.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SC4 Options API version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version, or Linux with your Wine or Proton version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: renderer
+    attributes:
+      label: Renderer plugins installed, with their versions
+      description: scvk, scd3d11, dgVoodoo 2, DxWrapper or none. Name sc4-graphics-options too if it is installed.
+      placeholder: scvk 0.7.2
+  - type: input
+    id: arguments
+    attributes:
+      label: SimCity 4 launch options
+      placeholder: -w -CustomResolution:enabled -r2560x1440x32
+  - type: textarea
+    id: log
+    attributes:
+      label: SC4OptionsAPI.log
+      description: Attach `SC4OptionsAPI.log` from beside `SC4OptionsAPI.dll`. It starts over with each launch, so attach it before playing again. `LogLevel=debug` in `SC4OptionsAPI.ini` adds every graphics setting. If there is no log, say so.
+    validations:
+      required: true
