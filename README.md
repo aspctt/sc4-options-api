@@ -78,6 +78,12 @@ msbuild SC4OptionsAPI.sln /p:Configuration=Release /p:Platform=Win32
 The DLL lands in `Release\`. SimCity 4 is a 32-bit game, so there is no 64-bit
 build.
 
+On Linux, `tools/build-mingw.sh` builds the same 32-bit DLL with MinGW-w64, as a
+check that the code still compiles there. That DLL is not one to play with: each
+patch to the game's code is checked first with an MSVC-only feature, so under
+MinGW the patches stay off and most of the plugin with them. GitHub runs the
+script in both configurations on every push (`.github/workflows/mingw.yml`).
+
 ## License
 
 LGPL-2.1-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE), and
