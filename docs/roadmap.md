@@ -189,8 +189,13 @@ What the game does today, and the addresses behind it, is in
       window, and `SimCity 4.cfg` stayed as saved, verified in game)
 - [x] Decide whether the packages should also mark the two plugins incompatible:
       no (2026-11-27, see Decided)
-- [ ] Release 0.1.0 with a README for players, and a `conflicts` line on the
+- [x] Release 0.1.0 with a README for players, and a `conflicts` line on the
       sc4pac package recommending that sc4-graphics-options be uninstalled
+      (2026-11-28: 0.1.0 and 0.1.1 on GitHub, 0.1.1 on the STEX as file 37751,
+      and the sc4pac package `aspct:sc4-options-api` starts at 0.1.1)
+- [ ] Once the package is in the channel, the sc4pac release workflow: scvk's
+      `.github/workflows/sc4pac.yml` with this package's asset id, and a
+      `sc4pac` environment holding its own `SC4PAC_FORK_TOKEN`
 
 ## Phase 2: Play options
 

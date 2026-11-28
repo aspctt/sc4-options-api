@@ -12,7 +12,7 @@
 
 <p align="center" style="text-align: center;">
 	<a alt="Available on GitHub" href="https://github.com/aspctt/sc4-options-api"><img alt="Available on GitHub" src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/compact-minimal/available/github_vector.svg"></a>
-	<a alt="Available on STEX" href="https://community.simtropolis.com"><img alt="Available on STEX" src="https://cdn.jsdelivr.net/gh/aspctt/aspctt-badges@main/assets/compact-minimal/available/simtropolis_vector.svg"></a>
+	<a alt="Available on STEX" href="https://community.simtropolis.com/files/file/37751-sc4-options-api-dll/"><img alt="Available on STEX" src="https://cdn.jsdelivr.net/gh/aspctt/aspctt-badges@main/assets/compact-minimal/available/simtropolis_vector.svg"></a>
 </p>
 
 Modern graphics, play and mod options for SimCity 4.
@@ -61,6 +61,10 @@ game handles its graphics options is in
 [docs/graphics-options.md](docs/graphics-options.md).
 
 ## Installation
+
+With [sc4pac](https://memo33.github.io/sc4pac/), install `aspct:sc4-options-api`.
+By hand, from the [STEX](https://community.simtropolis.com/files/file/37751-sc4-options-api-dll/)
+or the [releases](https://github.com/aspctt/sc4-options-api/releases/latest):
 
 1. Close SimCity 4.
 2. Copy `SC4OptionsAPI.dll` into the `Plugins` folder in the SimCity 4
