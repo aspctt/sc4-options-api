@@ -31,27 +31,30 @@ SC4 Options API is a DLL plugin that takes this over:
   choice between the modern renderers ([scvk](https://github.com/aspctt/scvk)
   for Vulkan, [scd3d11](https://github.com/caspervg/scd3d11) for DirectX 11),
   Software and the game's own DirectX 7
-- Later, a reworked Play Options menu, and a menu where other DLL mods can list
-  their own settings through the plugin's API
+- Next, a Mod Options menu, where every DLL mod that supports it lists its
+  settings through the plugin's API, so they change in the game instead of in
+  each mod's ini
 
 This project is not affiliated with, endorsed by, or supported by Electronic
 Arts Inc. or Maxis.
 
 ## Status
 
-**Early development.** The `.sgr` files are no longer needed. The Graphic
-Options button opens the plugin's own window, with sliders for the quality
-settings, the stock checkboxes, a screen size dropdown, a window mode choice and
-a renderer choice. With scvk the size and mode change at once; with other
-renderers they take effect at the next start, as a renderer change always does.
+**0.1.0, the first release.** The graphics side is done: everything that used
+to take launch options or ini files is in the Graphic Options window. The `.sgr`
+files are no longer needed, and the Graphic Options button opens the plugin's own
+window, with sliders for the quality settings, the stock checkboxes, a screen
+size dropdown, a window mode choice and a renderer choice. With scvk the size and
+mode change at once; with other renderers they take effect at the next start, as
+a renderer change always does.
 
 | Area | Status |
 |---|---|
 | Plugin loads and writes `SC4OptionsAPI.log` | Working |
 | Graphics settings without the `.sgr` files | Working |
-| New Graphic Options menu | In progress |
+| New Graphic Options menu | Working |
+| Mod options menu and API | Next |
 | Play Options menu | Planned |
-| Mod options menu and API | Planned |
 
 The plan is in [docs/roadmap.md](docs/roadmap.md), and what is known about how the
 game handles its graphics options is in
