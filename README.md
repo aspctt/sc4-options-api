@@ -64,7 +64,9 @@ game handles its graphics options is in
    installation directory, or the one in your `Documents\SimCity 4` folder.
 3. Optionally copy `SC4OptionsAPI.ini` next to it, to change the log level.
 
-Made for SimCity 4 version 641, the latest patch.
+Made for SimCity 4 version 641, the latest patch. For Vulkan, install scvk 0.8.0
+or newer, and for DirectX 11, scd3d11. The download's `README.htm` has the rest:
+the Graphic Options window, launch options, settings and compatibility.
 
 sc4-graphics-options does the same job, so with both installed SC4 Options API
 leaves it out, and nothing in `SC4GraphicsOptions.ini` changes the game any

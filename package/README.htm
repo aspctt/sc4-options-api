@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SC4 Options API</title>
+<style>
+:root { color-scheme: light dark; }
+body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; font-family: "Segoe UI", system-ui, sans-serif; font-size: 1rem; line-height: 1.5; }
+h1 { font-size: 2.25rem; margin-bottom: 0.25rem; }
+h2 { font-size: 1.625rem; margin-top: 2rem; }
+h3 { font-size: 1.25rem; margin-top: 1.5rem; }
+code { font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<h1 id="sc4-options-api">SC4 Options API</h1>
+<p>Modern graphics, play and mod options for SimCity 4.</p>
+<p>SimCity 4 picks its graphics settings from <code>Graphics Rules.sgr</code> and
+<code>Video Cards.sgr</code>, two files written in 2003 that know no graphics card
+made since. Its options menu still offers 800x600 to 1600x1200, 16-bit colour and a
+"Hardware" renderer that means DirectX 7. SC4 Options API is a DLL plugin that takes
+this over. The <code>.sgr</code> files are no longer read, and the Graphic Options
+window is rebuilt for a modern PC.</p>
+<p>This project is not affiliated with, endorsed by or supported by Electronic Arts
+Inc. or Maxis.</p>
+
+<h2 id="status">Status</h2>
+<p><strong>First release.</strong> The Graphic Options window is done. A reworked
+Play Options window, and a menu where other DLL mods list their own settings, come in
+later releases.</p>
+
+<h2 id="system-requirements">System Requirements</h2>
+<ul>
+<li>SimCity 4 Deluxe, game version 641. Older versions are untested.</li>
+<li>Windows 10 or 11. Linux through Wine or Proton is untested.</li>
+<li>Nothing else. For Vulkan, install <a href="https://github.com/aspctt/scvk">scvk</a>
+0.8.0 or newer, and for DirectX 11, <a href="https://github.com/caspervg/scd3d11">scd3d11</a>.</li>
+</ul>
+
+<h2 id="installation">Installation</h2>
+<ol type="1">
+<li>Close SimCity 4.</li>
+<li>Copy <code>SC4OptionsAPI.dll</code> into a Plugins folder, either the one in the
+SimCity 4 installation directory or the one in Documents\SimCity 4, but not
+both.</li>
+<li>Start the game. A <code>SC4OptionsAPI.log</code> file appears beside
+<code>SC4OptionsAPI.dll</code>.</li>
+</ol>
+<p>The first start opens borderless at your desktop's size, with every graphics
+setting at High. Everything else is in the Graphic Options window.</p>
+<p>The <code>.sgr</code> files can stay where they are. Stock, edited or missing, they
+make no difference while the plugin is installed, and the game reads them again once
+it is removed.</p>
+
+<h2 id="graphic-options">The Graphic Options window</h2>
+<ul>
+<li>Sliders for Visual Effects, # of Cars/Sims, Shadows, Building Draw Speed, Texture
+Quality and City Detail, with steps between Low, Medium and High, and the stock
+checkboxes.</li>
+<li>A screen size list with every size your display offers.</li>
+<li>Fullscreen, Borderless or Windowed.</li>
+<li>The renderer: Vulkan through scvk, DirectX 11 through scd3d11, Software, or Legacy
+Hardware, the game's own DirectX 7. A renderer that is not installed is greyed out and
+says so.</li>
+</ul>
+<p>With scvk, a new screen size or window mode takes effect at once. With the other
+renderers it waits for the next start, as a renderer change always does. With nothing
+chosen, the plugin uses the first of Vulkan, DirectX 11 and Legacy Hardware that is
+installed, and if neither scvk nor scd3d11 is, it says so once, when the first region
+opens.</p>
+<p>The game always runs in 32-bit colour, which also ends the banding DirectX 7 had
+at 16 bits. Only a launch with <code>-r</code> at a depth of 16, such as
+<code>-r1920x1080x16</code>, still starts in 16-bit.</p>
+<p>Legacy Hardware closes the game at a screen wider or taller than 2048 pixels,
+unless a DirectX wrapper such as dgVoodoo 2 or DxWrapper stands in for DirectX.
+Without one, the larger sizes stay in the list but greyed out, and so does Borderless
+on a larger desktop.</p>
+
+<h2 id="launch-options">Launch options</h2>
+<p><code>-r</code>, <code>-f</code>, <code>-w</code> and <code>-d</code> work as
+before, for the launch they are given with. The game no longer saves them as your own
+settings, so the next start without them goes back to what the Graphic Options window
+says. <code>-f</code>, or <code>-r</code> at a size other than the desktop's, gives an
+exclusive fullscreen even when Borderless is chosen.</p>
+<p>Your settings are saved in <code>SimCity 4.cfg</code> and in <code>SC4OptionsAPI
+Preferences.ini</code> beside it. With <code>-UserDir</code> they now stay in that
+folder. The game used to read <code>SimCity 4.cfg</code> before it knew the folder,
+which put the options back to first-start settings at every start.</p>
+
+<h2 id="settings">Settings</h2>
+<p>The <code>SC4OptionsAPI.ini</code> in the zip is optional. Copy it beside
+<code>SC4OptionsAPI.dll</code> to change a setting.</p>
+<ul>
+<li><code>LogLevel</code> under <code>[Logging]</code> sets how much goes into
+<code>SC4OptionsAPI.log</code>: <code>debug</code>, <code>info</code>,
+<code>warn</code>, <code>error</code> or <code>off</code>. <code>info</code> by
+default.</li>
+<li><code>Enabled=false</code> under <code>[Admin]</code> stops the game loading the
+plugin at all.</li>
+</ul>
+
+<h2 id="compatibility">Compatibility</h2>
+<ul>
+<li><a href="https://github.com/aspctt/scvk">scvk</a> 0.8.0 and newer follow the
+renderer, screen size and window mode chosen here, and change the screen while the
+game runs.</li>
+<li><a href="https://github.com/caspervg/scd3d11">scd3d11</a> draws in a borderless
+window when Borderless is chosen. It does not know the plugin yet, so with scd3d11
+installed and another renderer chosen, it shows a dialog saying it could not start,
+and the chosen renderer draws anyway. With Software chosen, scd3d11 draws in its
+place.</li>
+<li><a href="https://github.com/0xC0000054/sc4-graphics-options">sc4-graphics-options</a>
+does the same job. With both installed, SC4 Options API leaves it out, so nothing in
+<code>SC4GraphicsOptions.ini</code> changes the game, and it can be removed. Add
+<code>-Intro:off</code> to the game's launch options to skip the intro, or
+<code>-gp</code> to pause when the game loses focus.</li>
+<li>Tested alongside SC4Fix, SC4AutoSave, SC4CPUOptions, SC4DBPFLoading and
+sc4-disable-fps-limits.</li>
+</ul>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+<p><code>SC4OptionsAPI.log</code> is written beside <code>SC4OptionsAPI.dll</code>. It
+names the game's version, the renderer drawing and the screen, and notes anything
+that went wrong. <code>LogLevel=debug</code> also lists every graphics setting the
+game holds.</p>
+<p>If there is no log at all, the game did not load the plugin. Check that
+<code>SC4OptionsAPI.dll</code> is directly in a Plugins folder, not in a subfolder,
+and that <code>Enabled</code> is not set to false in
+<code>SC4OptionsAPI.ini</code>.</p>
+<p>Please report problems at
+<a href="https://github.com/aspctt/sc4-options-api/issues">https://github.com/aspctt/sc4-options-api/issues</a>,
+with your <code>SC4OptionsAPI.log</code> from a start at <code>LogLevel=debug</code>
+and the renderer plugins you have installed.</p>
+
+<h2 id="license">License</h2>
+<p>SC4 Options API is licensed under the terms of the GNU Lesser General Public
+License, version 2.1 or, at your option, any later version.<br />
+See <a href="LICENSE.txt">LICENSE.txt</a> for more information. The source code is at
+<a href="https://github.com/aspctt/sc4-options-api">https://github.com/aspctt/sc4-options-api</a>.</p>
+<p>"SimCity" and "SimCity 4" are trademarks of Electronic Arts Inc. SC4 Options API
+contains no code or assets from SimCity 4.</p>
+
+<h3 id="3rd-party-code">3rd party code</h3>
+<p><a href="https://github.com/SC4SDK/gzcom-dll">gzcom-dll</a>, under the GNU Lesser
+General Public License version 2.1 or later.<br />
+<a href="https://github.com/nsgomez/sc4fix">SC4Fix</a>, whose way of detecting the
+game's version the plugin follows, under the MIT License.</p>
+<p>See <a href="Third%20Party%20Notices.txt">Third Party Notices.txt</a> for
+details.</p>
+</body>
+</html>
