@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-28
+
 ### Added
 
 - A DLL plugin that loads into SimCity 4 and writes `SC4OptionsAPI.log` beside itself
@@ -39,3 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The game's DirectX 7 renderer ran fullscreen at 16-bit colour whatever was chosen; it now runs at 32-bit
 - With `-UserDir`, the game read `SimCity 4.cfg` before it knew the folder, so every start reset the options to first-start defaults and saved them over the folder's own
 - The launch options `-r`, `-f`, `-w` and `-d` only count for the start they are given with; the game no longer saves their screen size, window and renderer as the player's own
+
+[Unreleased]: https://github.com/aspctt/sc4-options-api/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/aspctt/sc4-options-api/releases/tag/0.1.0
