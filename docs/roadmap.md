@@ -197,6 +197,11 @@ What the game does today, and the addresses behind it, is in
 - [ ] Find the Play Options window and the preferences behind its five
       checkboxes
 - [ ] Decide which new play settings belong there
+- [ ] Settings for the game's own launch options, so they need no launch options
+      either: skip the intro (`-Intro:off`), pause when the game loses focus
+      (`-gp`) and turn off the game's own exception handling
+      (`-ExceptionHandling:off`). The first two replace sc4-graphics-options'
+      intro and pause settings
 - [ ] Rebuild the menu with the same parts as Graphic Options
 
 ## Phase 3: Mod options and API
