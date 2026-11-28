@@ -641,9 +641,10 @@ hand the levels to the rules object and read its picks back (see below).
 
 ### Graphics Rules.sgr
 
-`0x7CFE10` loads the rules. It creates the game's config rule manager through
-the GZCOM (class `0x5CF9459A`, interface `0x1CF94583`; `cSC4ConfigRuleManager`
-in the Mac symbols), fills in the machine's details, then reads
+`0x7CFE10` loads the rules. It creates a file parser through the GZCOM (class
+`0x5CF9459A`, interface `0x1CF94583`; `nSCRes::cFileParser` in gzcom-dll's class
+list, which the game also creates at `0x594CD3` and registers with its factory,
+`0x681CA0`, at `0x664ADA`), fills in the machine's details, then reads
 `Graphics Rules.sgr` and after it an optional `Graphics Options.sgr`, which no
 stock install ships. It sets `prefsFirstTime` from the preferences' first byte.
 It is the only code that names either file. Its caller, the rules object's Init
@@ -737,10 +738,10 @@ white cursor.
 
 ### The rules object
 
-The app keeps the rules in one object, GZCOM class `0x0A1D8285` (interface
-`0x0A1D8284`, factory `0x7D1030`, virtual table `0xABB34C`), and nothing but the
-app touches it. Its slots after QueryInterface, AddRef and Release, named after
-the Mac symbols:
+The app keeps the rules in one object, `cSC4ConfigRuleManager` (GZCOM class
+`0x0A1D8285`, interface `0x0A1D8284`, factory `0x7D1030`, virtual table
+`0xABB34C`), and nothing but the app touches it. Its slots after QueryInterface,
+AddRef and Release, named after the Mac symbols:
 
 | Slot | Address | Name | What it does |
 |---|---|---|---|
