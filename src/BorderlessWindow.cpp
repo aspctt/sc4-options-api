@@ -22,6 +22,7 @@
 #include "BorderlessWindow.h"
 #include "GamePatch.h"
 #include "GraphicSystem.h"
+#include "ImportPatch.h"
 #include "Logger.h"
 #include "RendererChoice.h"
 #include "SC4Version.h"
@@ -42,33 +43,41 @@ namespace optionsapi
 
 	namespace
 	{
-		// Windows' CreateWindowExA, as the game's import of it holds it
+		// Windows' CreateWindowExA, as a module's import of it holds it
 		using CreateWindowFunction = HWND (WINAPI*)(DWORD extendedStyle, LPCSTR className, LPCSTR windowName, DWORD style, int left, int top, int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID parameter);
+
+		/** One module's import of CreateWindowExA with the plugin's hook in it, and what the hook calls on to. */
+		struct WindowImport
+		{
+			ImportPatch patch;
+			CreateWindowFunction next = nullptr;
+		};
 	}
 
 	//// Constants
 
 	namespace
 	{
-		// The version the addresses below and in GraphicSystem.h were found in
+		// The version the addresses in GraphicSystem.h were found in
 		constexpr uint16_t SUPPORTED_GAME_VERSION = 641;
 
-		// The game's import of CreateWindowExA, the entry of its import address table that
-		// every window the game's own code makes goes through: DirectX 7's at 0x889101 and
-		// Software's at 0x8E182B among them. scvk and scd3d11 import it into their own DLLs,
-		// so their windows never pass here.
-		constexpr uintptr_t CREATE_WINDOW_IMPORT = 0x00A804E8;
+		// Where CreateWindowExA comes from. Every window the game's own code makes goes
+		// through the game's import of it (0xA804E8): DirectX 7's at 0x889101 and Software's
+		// at 0x8E182B among them. scd3d11 imports it into its own DLL (0x100A22C4 at its
+		// preferred base in 0.5.0), so its window only passes through that import. scvk's
+		// goes through scvk's own, which the plugin leaves alone: scvk makes its own
+		// borderless window.
+		constexpr char const* WINDOW_FUNCTIONS_DLL = "USER32.dll";
+		constexpr char const* CREATE_WINDOW_FUNCTION = "CreateWindowExA";
 
-		// The classes of the windows the game's DirectX 7 and Software renderers draw in
-		// (0x888F50, 0x8E1610). Software also makes a small window of its own, of another
-		// class, for its statistics.
-		constexpr char const* GAME_DRIVER_WINDOW_CLASSES[] = { "GDriverClass--DirectX", "GDriverClass--Software" };
+		// The classes of the windows the renderers draw in: the game's DirectX 7 and Software
+		// (0x888F50, 0x8E1610), and scd3d11's. Software also makes a small window of its own,
+		// of another class, for its statistics.
+		constexpr char const* DRIVER_WINDOW_CLASSES[] = { "GDriverClass--DirectX", "GDriverClass--Software", "GDriverClass--Direct3D11" };
 
 		// The styles a borderless window keeps from the renderer's: whether it starts shown,
 		// which each renderer decides for itself, and how it clips. The rest is the frame.
 		constexpr DWORD KEPT_WINDOW_STYLES = WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
-
-		static_assert(sizeof(CreateWindowFunction) == 4, "The import holds a 32-bit pointer");
 	}
 
 	//// State
@@ -77,12 +86,13 @@ namespace optionsapi
 	{
 		bool isInstallDone = false;
 
-		// Whether the hook makes driver windows borderless. It stays in the import when
-		// something else hooked over it, so it only stops changing windows then.
+		// Whether the hooks make renderers' windows borderless. A hook stays in its import
+		// when something else hooked over it, so it only stops changing windows then.
 		bool isMakingBorderless = false;
 
-		GamePatch createWindowPatch;
-		CreateWindowFunction nextCreateWindow = nullptr;
+		// The game's import, for its own renderers' windows, and scd3d11's, for its own
+		WindowImport gameImport;
+		WindowImport scd3d11Import;
 
 		// The main monitor's bounds, which the window covers and is held at
 		RECT heldBounds{};
@@ -123,8 +133,8 @@ namespace optionsapi
 			return true;
 		}
 
-		/** Whether a window about to be made is the one a renderer of the game's own draws in. */
-		bool IsGameDriverWindow(LPCSTR className, HWND parent)
+		/** Whether a window about to be made is the one a renderer draws in. */
+		bool IsDriverWindow(LPCSTR className, HWND parent)
 		{
 			// A class can also be given as an atom, a number below 0x10000 in place of its
 			// name, which none of the drivers' windows is
@@ -133,7 +143,7 @@ namespace optionsapi
 				return false;
 			}
 
-			for (char const* const driverClass : GAME_DRIVER_WINDOW_CLASSES)
+			for (char const* const driverClass : DRIVER_WINDOW_CLASSES)
 			{
 				if (strcmp(className, driverClass) == 0)
 				{
@@ -167,9 +177,13 @@ namespace optionsapi
 		void StopMakingBorderless(void)
 		{
 			isMakingBorderless = false;
-			if (!createWindowPatch.Restore())
+
+			// Both are tried, as either may have been hooked over
+			bool const isGameRestored = gameImport.patch.Restore();
+			bool const isSCD3D11Restored = scd3d11Import.patch.Restore();
+			if (!isGameRestored || !isSCD3D11Restored)
 			{
-				LogDebug("Borderless: something else hooked the game's window making since, so the plugin's hook stays in front of it and passes every window on.");
+				LogDebug("Borderless: something else hooked window making since, so the plugin's hook stays in front of it and passes every window on.");
 			}
 		}
 
@@ -212,7 +226,7 @@ namespace optionsapi
 			// the next one makes another.
 			if (heldWindow != nullptr)
 			{
-				LogWarn("Borderless: another window of the game's renderer was made while one was held, so the new one is not held in place.");
+				LogWarn("Borderless: another window of a renderer was made while one was held, so the new one is not held in place.");
 				return;
 			}
 
@@ -229,12 +243,12 @@ namespace optionsapi
 			heldWindow = window;
 		}
 
-		/** The game's import of CreateWindowExA: makes the renderer's window borderless. */
-		HWND WINAPI OnCreateWindow(DWORD extendedStyle, LPCSTR className, LPCSTR windowName, DWORD style, int left, int top, int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID parameter)
+		/** Makes a window through next, borderless at the main monitor's bounds when a renderer draws in it. */
+		HWND CreateWindowThrough(CreateWindowFunction next, DWORD extendedStyle, LPCSTR className, LPCSTR windowName, DWORD style, int left, int top, int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID parameter)
 		{
-			if (!isMakingBorderless || !IsGameDriverWindow(className, parent))
+			if (!isMakingBorderless || !IsDriverWindow(className, parent))
 			{
-				return nextCreateWindow(extendedStyle, className, windowName, style, left, top, width, height, parent, menu, instance, parameter);
+				return next(extendedStyle, className, windowName, style, left, top, width, height, parent, menu, instance, parameter);
 			}
 
 			// A popup has no frame, so its outer size is the drawing's, and covering the
@@ -242,7 +256,7 @@ namespace optionsapi
 			// taskbar while it is in front
 			LONG const monitorWidth = heldBounds.right - heldBounds.left;
 			LONG const monitorHeight = heldBounds.bottom - heldBounds.top;
-			HWND const window = nextCreateWindow(extendedStyle, className, windowName, WS_POPUP | (style & KEPT_WINDOW_STYLES), heldBounds.left, heldBounds.top, monitorWidth, monitorHeight, parent, menu, instance, parameter);
+			HWND const window = next(extendedStyle, className, windowName, WS_POPUP | (style & KEPT_WINDOW_STYLES), heldBounds.left, heldBounds.top, monitorWidth, monitorHeight, parent, menu, instance, parameter);
 			if (window == nullptr)
 			{
 				return nullptr;
@@ -254,28 +268,30 @@ namespace optionsapi
 			return window;
 		}
 
-		/** Puts the plugin's hook in the game's import of CreateWindowExA. */
-		bool PatchCreateWindowImport(void)
+		/** The game's import of CreateWindowExA, for its own renderers' windows. */
+		HWND WINAPI OnGameCreateWindow(DWORD extendedStyle, LPCSTR className, LPCSTR windowName, DWORD style, int left, int top, int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID parameter)
 		{
-			uint8_t const* const import = ResolveGameAddress(CREATE_WINDOW_IMPORT);
-			CreateWindowFunction current = nullptr;
-			if (import == nullptr || !ReadGameMemory(import, current) || current == nullptr)
-			{
-				return false;
-			}
+			return CreateWindowThrough(gameImport.next, extendedStyle, className, windowName, style, left, top, width, height, parent, menu, instance, parameter);
+		}
 
-			// The patch replaces whatever the import holds now, Windows' own function or a
-			// compatibility shim or another plugin's hook in front of it, and the hook calls on
-			// to that. Both pointers are the four bytes the import holds.
-			CreateWindowFunction const hook = &OnCreateWindow;
-			uint8_t currentBytes[sizeof(current)] = {};
-			uint8_t hookBytes[sizeof(hook)] = {};
-			memcpy(currentBytes, &current, sizeof(current));
-			memcpy(hookBytes, &hook, sizeof(hook));
+		/** scd3d11's import of CreateWindowExA, for its window. */
+		HWND WINAPI OnSCD3D11CreateWindow(DWORD extendedStyle, LPCSTR className, LPCSTR windowName, DWORD style, int left, int top, int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID parameter)
+		{
+			return CreateWindowThrough(scd3d11Import.next, extendedStyle, className, windowName, style, left, top, width, height, parent, menu, instance, parameter);
+		}
 
-			nextCreateWindow = current;
-			createWindowPatch = GamePatch::Bytes(CREATE_WINDOW_IMPORT, { currentBytes[0], currentBytes[1], currentBytes[2], currentBytes[3] }, { hookBytes[0], hookBytes[1], hookBytes[2], hookBytes[3] });
-			return createWindowPatch.Write();
+		/**
+		 * Puts hook in a module's import of CreateWindowExA. Returns false when the module
+		 * imports none or the import could not be written.
+		 */
+		bool HookWindowImport(HMODULE module, CreateWindowFunction hook, WindowImport& windowImport)
+		{
+			// The hook calls on to whatever the import holds now, Windows' own function or a
+			// compatibility shim or another plugin's hook in front of it, so that is taken
+			// before the hook can be called
+			windowImport.patch = ImportPatch::Find(module, WINDOW_FUNCTIONS_DLL, CREATE_WINDOW_FUNCTION);
+			windowImport.next = windowImport.patch.Read<CreateWindowFunction>();
+			return windowImport.next != nullptr && windowImport.patch.Write(hook);
 		}
 
 		/**
@@ -312,16 +328,17 @@ namespace optionsapi
 			return isMakingBorderless;
 		}
 
-		// Only the game's own renderers, and only for Borderless: the window mode already
-		// says Fullscreen for -f or a -r size that is not the desktop's, and Windowed for -w.
-		// A -d launch asked for no renderer, so the one drawing is not known here.
-		// The saved mode is only read when asked for, and nothing may have asked yet: a start
-		// that is not the first and not Legacy Hardware has not read it by now (OnStart)
+		// Only the renderers without a borderless window from the player's choice, and only
+		// for Borderless: the window mode already says Fullscreen for -f or a -r size that is
+		// not the desktop's, and Windowed for -w. A -d launch asked for no renderer, so the
+		// one drawing is not known here. The saved mode is only read when asked for, and
+		// nothing may have asked yet: a start that is not the first and not Legacy Hardware
+		// has not read it by now (OnStart)
 		isInstallDone = true;
 		LoadWindowMode();
 		OptionsAPIRenderer const renderer = GetRequestedRenderer();
-		bool const isGameRenderer = renderer == OptionsAPIRenderer::LegacyHardware || renderer == OptionsAPIRenderer::Software;
-		if (!isGameRenderer || GetWindowMode(video.bFullScreen != 0) != WINDOW_MODE_BORDERLESS)
+		bool const isRendererHeldHere = renderer == OptionsAPIRenderer::LegacyHardware || renderer == OptionsAPIRenderer::Software || renderer == OptionsAPIRenderer::DirectX11;
+		if (!isRendererHeldHere || GetWindowMode(video.bFullScreen != 0) != WINDOW_MODE_BORDERLESS)
 		{
 			return false;
 		}
@@ -329,7 +346,7 @@ namespace optionsapi
 		uint16_t const gameVersion = GetGameVersion();
 		if (gameVersion != SUPPORTED_GAME_VERSION)
 		{
-			LogWarn("Borderless: %s starts fullscreen at the desktop's size, since its window is only known in version %u, not %u.", RendererName(renderer), SUPPORTED_GAME_VERSION, gameVersion);
+			LogWarn("Borderless: %s starts fullscreen at the desktop's size, since the graphic system is only known in version %u, not %u.", RendererName(renderer), SUPPORTED_GAME_VERSION, gameVersion);
 			return false;
 		}
 
@@ -339,12 +356,22 @@ namespace optionsapi
 			return false;
 		}
 
-		// The hook goes in first: a window asked for without it would have a frame
-		if (!PatchCreateWindowImport())
+		// The hooks go in first: a window asked for without them would have a frame. Both
+		// whenever scd3d11 is loaded, since it can draw in place of a chosen Software, and
+		// the game's renderers make a window when scd3d11 fails to start. The chosen
+		// renderer's own is the one that must go in.
+		bool const isGameHooked = HookWindowImport(GetModuleHandleW(nullptr), &OnGameCreateWindow, gameImport);
+		HMODULE const scd3d11Module = GetModuleHandleA(SCD3D11_MODULE_NAME);
+		bool const isSCD3D11Hooked = scd3d11Module != nullptr && HookWindowImport(scd3d11Module, &OnSCD3D11CreateWindow, scd3d11Import);
+		bool const isRendererHooked = (renderer == OptionsAPIRenderer::DirectX11) ? isSCD3D11Hooked : isGameHooked;
+		if (!isRendererHooked)
 		{
-			LogWarn("Borderless: the game's window making could not be changed at 0x%08lX, so %s starts fullscreen at the desktop's size.", createWindowPatch.GameAddress(), RendererName(renderer));
+			LogWarn("Borderless: the window making of %s could not be changed, so it starts fullscreen at the desktop's size.", RendererName(renderer));
+			StopMakingBorderless();
 			return false;
 		}
+
+		LogDebug("Borderless: hooked the game's window making at 0x%08lX and scd3d11's at 0x%08lX.", gameImport.patch.SlotAddress(), scd3d11Import.patch.SlotAddress());
 
 		isMakingBorderless = true;
 		LONG const monitorWidth = heldBounds.right - heldBounds.left;
@@ -378,11 +405,11 @@ namespace optionsapi
 		// The window made stays borderless and held; only new windows are left alone
 		StopMakingBorderless();
 
-		// Without a window of the game's, a renderer in a DLL drew instead, such as scd3d11
-		// switching a chosen Software to its own DirectX, in a window it made itself
+		// Without a window of a known class, a renderer the plugin does not know drew
+		// instead, in a window it made itself
 		if (!wasWindowMade)
 		{
-			LogWarn("Borderless: no renderer of the game's own made a window, so the renderer drawing runs in a window with a frame.");
+			LogWarn("Borderless: none of the renderers the plugin knows made a window, so the renderer drawing runs in a window with a frame.");
 			return;
 		}
 

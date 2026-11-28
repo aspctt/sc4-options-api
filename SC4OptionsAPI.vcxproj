@@ -129,6 +129,7 @@
     <ClCompile Include="src\GraphicsOptionsGuard.cpp" />
     <ClCompile Include="src\GraphicsReport.cpp" />
     <ClCompile Include="src\GraphicsRules.cpp" />
+    <ClCompile Include="src\ImportPatch.cpp" />
     <ClCompile Include="src\LaunchOptions.cpp" />
     <ClCompile Include="src\LiveScreen.cpp" />
     <ClCompile Include="src\Logger.cpp" />
@@ -176,6 +177,7 @@
     <ClInclude Include="src\GraphicSystem.h" />
     <ClInclude Include="src\GraphicsReport.h" />
     <ClInclude Include="src\GraphicsRules.h" />
+    <ClInclude Include="src\ImportPatch.h" />
     <ClInclude Include="src\LaunchOptions.h" />
     <ClInclude Include="src\LiveScreen.h" />
     <ClInclude Include="src\Logger.h" />

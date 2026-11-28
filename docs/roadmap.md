@@ -163,12 +163,17 @@ What the game does today, and the addresses behind it, is in
       Hardware saved, `-d:Vulkan` drew with scvk and `-d:DirectX` with scd3d11,
       and Legacy Hardware stayed saved, as did Borderless 2560x1440 under
       `-d:DirectX`, verified in game)
+- [x] Borderless with scd3d11: its window is made a popup covering the main
+      monitor through a hook in `SCD3D11.dll`'s own import of `CreateWindowExA`,
+      as sc4-graphics-options 1.4.1 does, where it used to take an exclusive
+      fullscreen that goes black on alt-tab (2026-11-28, verified in game with
+      scd3d11 0.5.0 at 2560x1440, alt-tab included)
 - [ ] scd3d11 reads the window mode (`include/OptionsAPIScreen.h`) and the
-      renderer (`include/OptionsAPIRenderer.h`): today it makes a fullscreen
-      window for Borderless, which goes black on alt-tab, shows a dialog that it
+      renderer (`include/OptionsAPIRenderer.h`): today it shows a dialog that it
       could not start when another renderer was chosen, and takes a chosen
-      Software for a failed start, asking for its DirectX slot again. A change
-      for scd3d11 itself
+      Software for a failed start, asking for its DirectX slot again. Its own
+      borderless mode would then replace the plugin's hook, and its screen
+      changes could take effect at once. A change for scd3d11 itself
 - [x] Options saved with `-UserDir` survive a restart (2026-11-24: the game read
       `SimCity 4.cfg` before it knew the folder; the plugin reads it again while
       it loads and puts the launch options back on top, verified in game)

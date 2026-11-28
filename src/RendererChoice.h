@@ -55,6 +55,11 @@ namespace optionsapi
 	// player chose the game's own driver over every renderer's, so nothing should outrank it.
 	constexpr uint32_t DIRECTX_SLOT_CLAIM_VERSION = 0xFFFFFFFF;
 
+	// The renderers' DLLs, by the names their releases ship them under. Windows matches
+	// a loaded module's name in any case.
+	constexpr char const* SCVK_MODULE_NAME = "scvk.dll";
+	constexpr char const* SCD3D11_MODULE_NAME = "SCD3D11.dll";
+
 	//// Public API
 
 	/** The renderer's name, as it is saved and logged. */

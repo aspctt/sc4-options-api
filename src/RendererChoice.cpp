@@ -122,11 +122,6 @@ namespace optionsapi
 		constexpr uintptr_t GAME_DIRECTX_FACTORY = 0x00886700;
 		constexpr uint8_t GAME_DIRECTX_FACTORY_START[] = { 0x68, 0xE0, 0x02, 0x00, 0x00 };
 
-		// The renderers' DLLs, by the names their releases ship them under. Windows matches
-		// a loaded module's name in any case.
-		constexpr char const* SCVK_MODULE_NAME = "scvk.dll";
-		constexpr char const* SCD3D11_MODULE_NAME = "SCD3D11.dll";
-
 		// The Vulkan loader, which every Vulkan driver installs into the system folder,
 		// the 32-bit one into the folder this 32-bit process sees as System32
 		constexpr wchar_t const* VULKAN_LOADER_NAME = L"vulkan-1.dll";

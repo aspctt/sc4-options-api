@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A screen size dropdown listing every size the display offers, and a Fullscreen, Borderless or Windowed choice
 - Dropdown lists scroll with the mouse wheel, one row per notch, and a scrolling list's scrollbar no longer has a magenta background
 - Screen size and window mode changes take effect at once with scvk, and at the next start with other renderers
-- Borderless works with Legacy Hardware and Software too: the game runs in a window covering the screen instead of an exclusive fullscreen
+- Borderless works with scd3d11, Legacy Hardware and Software too: the game runs in a window covering the screen instead of an exclusive fullscreen, so alt-tab no longer turns scd3d11's screen black
 - With Legacy Hardware, the game's own DirectX 7 renderer, and no DirectX wrapper, screen sizes above 2048x2048 stay listed but greyed out, and picking one explains that a wrapper such as dgVoodoo 2 or DxWrapper is needed; Borderless is greyed out on a larger desktop, and Default Settings picks fullscreen at the largest size that fits
 - A renderer choice: Vulkan (scvk), DirectX 11 (scd3d11), Software or Legacy Hardware, the game's own DirectX 7, which also works with scvk or scd3d11 installed; a renderer that is not installed is greyed out and says so, and the change takes effect at the next start
 - With nothing chosen, the first of Vulkan, DirectX 11 and Legacy Hardware that is installed, which Default Settings picks too

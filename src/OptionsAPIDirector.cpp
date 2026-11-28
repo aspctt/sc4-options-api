@@ -176,8 +176,9 @@ namespace optionsapi
 				return true;
 			}
 
-			// The game's own renderers have no borderless window, so they get a window that
-			// covers the monitor, asked for once the renderer is
+			// The game's own renderers and scd3d11 make no borderless window from the player's
+			// choice, so they get a window that covers the monitor, asked for once the
+			// renderer is
 			SC4VideoPreferences& video = sc4Application->GetPreferences()->videoPreferences;
 			RequestChosenRenderer(video);
 			InstallBorderlessWindow(video);

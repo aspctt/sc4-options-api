@@ -391,9 +391,11 @@ message. The plugin then logs a warning naming the size.
 borderless window. The plugin saves Borderless as fullscreen at the desktop's
 size, which a game without it falls back to, and its name in `SC4OptionsAPI
 Preferences.ini` (`[Graphics] WindowMode`), which only counts while the cfg
-still says fullscreen. scvk and scd3d11 each make their own borderless window
-(scvk's notes), and a renderer learns the player's choice from the plugin while it
-creates the window (next section).
+still says fullscreen. scvk makes its own borderless window (scvk's notes), and a
+renderer learns the player's choice from the plugin while it creates the window
+(next section). scd3d11 has a borderless mode too, but only from its own
+`SCD3D11.ini` or launch options, so the plugin makes its window borderless as it
+does the game's own (below).
 
 The game's own renderers only know fullscreen, which takes the display's mode, and
 a window with a frame. DirectX 7 makes its window with the overlapped style
@@ -408,16 +410,31 @@ the graphic system starts (`0x990880`), which starts fullscreen anyway when the
 desktop is smaller than the resolution or at another colour depth. The game sets it
 from its preferences in `0x44CE40`, before the plugins' PreFrameWorkInit.
 
-So for Legacy Hardware and Software with Borderless, the plugin asks in its
-PreFrameWorkInit for a window at the main monitor's size, leaving the preferences
-at fullscreen, and puts a hook in the exe's import of `CreateWindowExA`
-(`0xA804E8`). The two drivers' windows (classes `GDriverClass--DirectX` and
-`GDriverClass--Software`) are made as popups covering the monitor, and held there
-through `WM_WINDOWPOSCHANGING` while not minimised. scvk and scd3d11 import
-`CreateWindowExA` into their own DLLs, so their windows never pass the hook. A `-d`
-launch asked for no renderer, so it starts fullscreen as before. Seen in game on
-2026-11-27 on a 1920x1080 desktop: Software and DirectX 7 each covered the screen
-without a frame, and DirectX 7's resize to the framed size was held off.
+So for Legacy Hardware, Software and DirectX 11 with Borderless, the plugin asks in
+its PreFrameWorkInit for a window at the main monitor's size, leaving the
+preferences at fullscreen, and puts a hook in the exe's import of `CreateWindowExA`
+(`0xA804E8`). scvk and scd3d11 import `CreateWindowExA` into their own DLLs, so
+their windows never pass that hook; with scd3d11 loaded, a second hook goes in
+`SCD3D11.dll`'s own import (`0x100A22C4` at its preferred base in 0.5.0). Both
+slots are found by name in the module's import directory. The drivers' windows
+(classes `GDriverClass--DirectX`, `GDriverClass--Software` and
+`GDriverClass--Direct3D11`) are made as popups covering the monitor, and held
+there through `WM_WINDOWPOSCHANGING` while not minimised. scvk's window is left
+alone. A `-d` launch asked for no renderer, so it starts fullscreen as before.
+Seen in game on 2026-11-27 on a 1920x1080 desktop: Software and DirectX 7 each
+covered the screen without a frame, and DirectX 7's resize to the framed size was
+held off. Again on 2026-11-28 for DirectX 7, with the slot found by name.
+
+scd3d11 picks its presentation from the mode the game asks for (`SetVideoMode`):
+an exclusive fullscreen through DXGI for a fullscreen mode, unless its own
+`Borderless` setting is on, and a framed window (`WS_OVERLAPPEDWINDOW`, at
+`CW_USEDEFAULT`) for a windowed one. With the plugin's window it presents into the
+popup as a window, switching no display mode. sc4-graphics-options 1.4.1 does the
+same for its borderless mode, matching the `GDriverClass` and `GDriverWindow`
+prefixes. Seen in game on 2026-11-28 with scd3d11 0.5.0 on a 2560x1440 desktop:
+its window covered the screen without a frame (style `0x96000000`), scd3d11 logged
+"windowed at 2560x1440, flip model swap chain", and alt-tab left and came back
+seven times without a black screen.
 
 **DirectX 7's largest screen.** The game's DirectX 7 closes without a message at
 a screen wider or taller than 2048, fullscreen or windowed, unless a DirectX
@@ -576,10 +593,10 @@ nothing saved, scvk drew from the OpenGL slot; DirectX 11 chosen, scd3d11 drew
 and scvk stood by; Legacy Hardware chosen, the game's DirectX 7 drew from the
 DirectX slot at 1920x1080. With Software chosen, scd3d11 drew instead; with
 scd3d11 moved aside, Software drew and scvk stood by in both slots (2026-11-27).
-scd3d11 knows nothing of the plugin yet: it makes a fullscreen window where
-Borderless was chosen, which goes black on alt-tab, shows its own dialog that it
-could not start when another renderer draws, and takes a chosen Software for the
-game's failed-start fallback. Its `LeaveSoftwareMode` runs at the end of its
+scd3d11 knows nothing of the plugin yet. Its window for Borderless comes from the
+plugin (Window modes, above). It shows its own dialog that it could not start when
+another renderer draws, and takes a chosen Software for the game's failed-start
+fallback. Its `LeaveSoftwareMode` runs at the end of its
 driver's `Init`, while the game loads every driver and so after the plugin
 asked; with driver type 0 and neither a `-d` switch nor SC4GraphicsOptions'
 `Driver`, it asks for the DirectX slot and sets driver type 1. scvk's own undo
