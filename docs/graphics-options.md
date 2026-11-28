@@ -391,11 +391,17 @@ message. The plugin then logs a warning naming the size.
 borderless window. The plugin saves Borderless as fullscreen at the desktop's
 size, which a game without it falls back to, and its name in `SC4OptionsAPI
 Preferences.ini` (`[Graphics] WindowMode`), which only counts while the cfg
-still says fullscreen. scvk makes its own borderless window (scvk's notes), and a
-renderer learns the player's choice from the plugin while it creates the window
-(next section). scd3d11 has a borderless mode too, but only from its own
-`SCD3D11.ini` or launch options, so the plugin makes its window borderless as it
-does the game's own (below).
+still says fullscreen. sc4-graphics-options saves its borderless mode as a window
+at the desktop's size, which no frame fits around. With no mode saved, or
+Borderless, and no `-r`, `-f` or `-w`, the plugin takes such a window for
+Borderless as it starts (`AdoptDesktopWindowAsBorderless`), and the game's next
+save writes fullscreen. Found on 2026-11-28: a play folder last saved by
+sc4-graphics-options opened scvk in a framed window the size of the desktop,
+with the taskbar over its bottom. scvk makes its own borderless window (scvk's
+notes), and a renderer learns the player's choice from the plugin while it
+creates the window (next section). scd3d11 has a borderless mode too, but only
+from its own `SCD3D11.ini` or launch options, so the plugin makes its window
+borderless as it does the game's own (below).
 
 The game's own renderers only know fullscreen, which takes the display's mode, and
 a window with a frame. DirectX 7 makes its window with the overlapped style

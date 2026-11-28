@@ -305,4 +305,10 @@ namespace optionsapi
 		ReadSwitches();
 		return hasDriverSwitch;
 	}
+
+	bool HasScreenLaunchOption(void)
+	{
+		ReadSwitches();
+		return hasScreenSwitch || hasFullscreenSwitch || hasWindowSwitch;
+	}
 }

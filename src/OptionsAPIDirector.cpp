@@ -132,15 +132,18 @@ namespace optionsapi
 			InstallColourDepth();
 
 			// A first start takes the plugin's own screen, before the renderer asks for it as
-			// it creates the game's window. With Legacy Hardware the game's DirectX 7 starts
-			// at the saved screen, and closes at one past its limit, so a saved screen is
-			// kept within it first; the claim is known already, unlike the renderers' DLLs.
+			// it creates the game's window, and a window saved at the desktop's size, which is
+			// sc4-graphics-options' borderless, becomes Borderless. With Legacy Hardware the
+			// game's DirectX 7 starts at the saved screen, and closes at one past its limit,
+			// so a saved screen is kept within it first; the claim is known already, unlike
+			// the renderers' DLLs.
 			cIGZApp* const application = RZGetFrameWork()->Application();
 			cRZAutoRefCount<cISC4App> sc4Application;
 			if (application != nullptr && application->QueryInterface(GZIID_cISC4App, sc4Application.AsPPVoid()) && sc4Application->GetPreferences() != nullptr)
 			{
 				SC4VideoPreferences& video = sc4Application->GetPreferences()->videoPreferences;
 				ChooseFirstStartScreen(video);
+				AdoptDesktopWindowAsBorderless(video);
 				if (IsDirectXSlotClaimed())
 				{
 					KeepSupportedScreenSize(video, OptionsAPIRenderer::LegacyHardware);

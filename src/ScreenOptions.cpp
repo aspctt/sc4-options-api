@@ -265,6 +265,48 @@ namespace optionsapi
 		LogInfo("First start: the window mode is %s, at %ux%u.", WindowModeName(DEFAULT_WINDOW_MODE), video.width, video.height);
 	}
 
+	void AdoptDesktopWindowAsBorderless(SC4VideoPreferences& video)
+	{
+		// A first start keeps the screen ChooseFirstStartScreen gave it, and with -r, -f or
+		// -w the preferences hold the launch's screen, not the saved one. A save then puts
+		// the file's own fullscreen flag back (LaunchOptions.h), so the change would not last
+		// either; a later start without them takes it.
+		if (video.field0_0x0 != 0 || video.bFullScreen != 0 || HasScreenLaunchOption())
+		{
+			return;
+		}
+
+		// The graphic system starts a window larger than the desktop fullscreen anyway
+		// (0x990880), so at least the desktop's size means exactly that size
+		ScreenSize const desktop = DesktopScreenSize();
+		if (video.width < desktop.width || video.height < desktop.height)
+		{
+			return;
+		}
+
+		// Windowed saved by the player in Graphic Options stays a window. Borderless saved
+		// with a window in the cfg means a game without the plugin, or sc4-graphics-options,
+		// saved over it since, and stays Borderless.
+		LoadWindowMode();
+		if (savedWindowMode != NO_WINDOW_MODE && savedWindowMode != WINDOW_MODE_BORDERLESS)
+		{
+			return;
+		}
+
+		// The game saves the fullscreen flag at its next save, which keeps it Borderless
+		// together with the mode saved here
+		video.bFullScreen = 1;
+		video.width = desktop.width;
+		video.height = desktop.height;
+		SetWindowMode(WINDOW_MODE_BORDERLESS);
+		if (!SaveWindowMode())
+		{
+			LogWarn("The window mode could not be saved, so Borderless only lasts while SimCity 4.cfg says fullscreen.");
+		}
+
+		LogInfo("SimCity 4.cfg holds a window at the desktop's %ux%u, as sc4-graphics-options saves its borderless mode, so the window mode is Borderless.", desktop.width, desktop.height);
+	}
+
 	bool FinishFirstStartScreen(SC4VideoPreferences& video)
 	{
 		if (!isFirstStartScreenChosen)

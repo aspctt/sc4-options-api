@@ -106,6 +106,15 @@ namespace optionsapi
 	void ChooseFirstStartScreen(SC4VideoPreferences& video);
 
 	/**
+	 * Takes a saved window at the desktop's size for Borderless, the way sc4-graphics-options
+	 * saves its borderless mode in SimCity 4.cfg. A frame cannot fit around a window that
+	 * large, so it was never a window to keep. Only when no other mode is saved and the
+	 * launch options do not choose the screen; the preferences say fullscreen from then on,
+	 * as for every Borderless. Call where ChooseFirstStartScreen is called, after it.
+	 */
+	void AdoptDesktopWindowAsBorderless(SC4VideoPreferences& video);
+
+	/**
 	 * Gives a first start the desktop's size once the renderer is known, when it starts
 	 * at it and the desktop was too large to ask for before. Returns whether the size
 	 * changed, which then still has to be saved.

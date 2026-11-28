@@ -60,4 +60,7 @@ namespace optionsapi
 
 	/** Whether this launch has -d, which chooses the renderer for it alone. */
 	bool HasDriverLaunchOption(void);
+
+	/** Whether this launch has -r, -f or -w, which choose the screen for it alone. */
+	bool HasScreenLaunchOption(void);
 }
