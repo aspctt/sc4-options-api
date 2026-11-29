@@ -99,6 +99,17 @@ patch to the game's code is checked first with an MSVC-only feature, so under
 MinGW the patches stay off and most of the plugin with them. GitHub runs the
 script in both configurations on every push (`.github/workflows/mingw.yml`).
 
+Releases are built by GitHub with Visual Studio 2026, through
+[sc4-dll-actions](https://github.com/memo33/sc4-dll-actions), and carry a build
+attestation that ties the zip and the DLL to this repository and the commit they
+came from. To check a download:
+
+```
+gh attestation verify sc4-options-api-<version>.zip --repo aspctt/sc4-options-api --deny-self-hosted-runners --signer-repo memo33/sc4-dll-actions
+```
+
+0.1.0 and 0.1.1 were built before this, so they have none.
+
 ## License
 
 LGPL-2.1-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE), and

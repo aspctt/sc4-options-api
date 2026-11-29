@@ -196,6 +196,9 @@ What the game does today, and the addresses behind it, is in
 - [ ] Once the package is in the channel, the sc4pac release workflow: scvk's
       `.github/workflows/sc4pac.yml` with this package's asset id, and a
       `sc4pac` environment holding its own `SC4PAC_FORK_TOKEN`
+- [ ] Attested release builds through memo33/sc4-dll-actions, as scvk does
+      (2026-11-30: `.github/workflows/attested-build.yml` added; checked once a
+      tag's draft release passes `gh attestation verify`)
 
 ## Phase 2: Play options
 
