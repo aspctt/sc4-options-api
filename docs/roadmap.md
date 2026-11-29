@@ -193,9 +193,11 @@ What the game does today, and the addresses behind it, is in
       sc4pac package recommending that sc4-graphics-options be uninstalled
       (2026-11-28: 0.1.0 and 0.1.1 on GitHub, 0.1.1 on the STEX as file 37751,
       and the sc4pac package `aspct:sc4-options-api` starts at 0.1.1)
-- [ ] Once the package is in the channel, the sc4pac release workflow: scvk's
-      `.github/workflows/sc4pac.yml` with this package's asset id, and a
-      `sc4pac` environment holding its own `SC4PAC_FORK_TOKEN`
+- [ ] The sc4pac release workflow: scvk's `.github/workflows/sc4pac.yml` with
+      this package's asset id, and a `sc4pac` environment holding its own
+      `SC4PAC_FORK_TOKEN` (2026-11-30: the package is in the channel since
+      2026-11-29 and the workflow is added, run by hand from the tag after the
+      STEX upload; checked once a release has gone through it)
 - [ ] Attested release builds through memo33/sc4-dll-actions, as scvk does
       (2026-11-30: `.github/workflows/attested-build.yml` added; checked once a
       tag's draft release passes `gh attestation verify`)
