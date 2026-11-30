@@ -174,6 +174,11 @@ What the game does today, and the addresses behind it, is in
       Software for a failed start, asking for its DirectX slot again. Its own
       borderless mode would then replace the plugin's hook, and its screen
       changes could take effect at once. A change for scd3d11 itself
+      (2026-11-30: both written as two pull requests for scd3d11, verified in
+      game with test builds: Software, DirectX 11 and Vulkan each drew as
+      chosen without a problem dialog, and every size and mode change took
+      effect at once. The hook now lets the popup scd3d11 makes itself pass
+      unheld (4b5c48d). Checked once scd3d11 releases them)
 - [x] Options saved with `-UserDir` survive a restart (2026-11-24: the game read
       `SimCity 4.cfg` before it knew the folder; the plugin reads it again while
       it loads and puts the launch options back on top, verified in game)
