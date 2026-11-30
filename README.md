@@ -40,7 +40,7 @@ Arts Inc. or Maxis.
 
 ## Status
 
-**0.1.0, the first release.** The graphics side is done: everything that used
+**0.1.1, the latest release.** The graphics side is done: everything that used
 to take launch options or ini files is in the Graphic Options window. The `.sgr`
 files are no longer needed, and the Graphic Options button opens the plugin's own
 window, with sliders for the quality settings, the stock checkboxes, a screen
