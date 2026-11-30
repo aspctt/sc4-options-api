@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-30
+
+### Added
+
+- The release zip is built by GitHub and carries a build attestation, which `gh attestation verify` checks
+
 ### Changed
 
 - A borderless window scd3d11 makes itself is no longer held at the monitor's size, so a scd3d11 that changes the screen while the game runs can resize it
@@ -52,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `-UserDir`, the game read `SimCity 4.cfg` before it knew the folder, so every start reset the options to first-start defaults and saved them over the folder's own
 - The launch options `-r`, `-f`, `-w` and `-d` only count for the start they are given with; the game no longer saves their screen size, window and renderer as the player's own
 
-[Unreleased]: https://github.com/aspctt/sc4-options-api/compare/0.1.1...HEAD
+[Unreleased]: https://github.com/aspctt/sc4-options-api/compare/0.1.2...HEAD
+[0.1.2]: https://github.com/aspctt/sc4-options-api/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/aspctt/sc4-options-api/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/aspctt/sc4-options-api/releases/tag/0.1.0
