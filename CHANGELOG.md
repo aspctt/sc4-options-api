@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A borderless window scd3d11 makes itself is no longer held at the monitor's size, so a scd3d11 that changes the screen while the game runs can resize it
+
 ## [0.1.1] - 2026-11-28
 
 ### Fixed

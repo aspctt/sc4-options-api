@@ -277,6 +277,21 @@ namespace optionsapi
 		/** scd3d11's import of CreateWindowExA, for its window. */
 		HWND WINAPI OnSCD3D11CreateWindow(DWORD extendedStyle, LPCSTR className, LPCSTR windowName, DWORD style, int left, int top, int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID parameter)
 		{
+			// Leave a window scd3d11 makes borderless itself as it is
+			//
+			// A scd3d11 that reads the window mode from the plugin asks for a popup covering
+			// the monitor when Borderless is chosen, and changes its window while the game
+			// runs (cIOptionsAPIScreenDriver). Held at the monitor's bounds, a switch to
+			// another size or to a window would be undone. One that reads nothing asks for a
+			// window with a frame, which the hook still makes borderless.
+			if (isMakingBorderless && IsDriverWindow(className, parent) && (style & WS_POPUP) != 0)
+			{
+				HWND const window = scd3d11Import.next(extendedStyle, className, windowName, style, left, top, width, height, parent, menu, instance, parameter);
+				wasWindowMade = window != nullptr;
+				LogInfo("Borderless: scd3d11 makes its window borderless itself, at %dx%d, so it is not held in place.", width, height);
+				return window;
+			}
+
 			return CreateWindowThrough(scd3d11Import.next, extendedStyle, className, windowName, style, left, top, width, height, parent, menu, instance, parameter);
 		}
 
