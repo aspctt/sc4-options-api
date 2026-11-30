@@ -203,9 +203,9 @@ What the game does today, and the addresses behind it, is in
       `SC4PAC_FORK_TOKEN` (2026-11-30: the package is in the channel since
       2026-11-29 and the workflow is added, run by hand from the tag after the
       STEX upload; checked once a release has gone through it)
-- [ ] Attested release builds through memo33/sc4-dll-actions, as scvk does
-      (2026-11-30: `.github/workflows/attested-build.yml` added; checked once a
-      tag's draft release passes `gh attestation verify`)
+- [x] Attested release builds through memo33/sc4-dll-actions, as scvk does
+      (2026-11-30: `.github/workflows/attested-build.yml` added, and 0.1.2's
+      draft release passes `gh attestation verify`, its zip and the DLL inside)
 
 ## Phase 2: Play options
 
