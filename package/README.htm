@@ -85,9 +85,10 @@ join them that used to need launch options:</p>
 counts from the next start.</li>
 <li>Pause When Unfocused, in place of <code>-gp</code>. The game pauses while another
 window has the focus, from the moment you accept.</li>
-<li>Game's Crash Handler, in place of <code>-ExceptionHandling:off</code>. Turned off,
-a crash goes to Windows instead of the game's own handler, which helps when you need a
-crash dump.</li>
+<li>Game's Crash Handler, in place of <code>-ExceptionHandling:off</code>. It is off
+by default, so a crash goes to Windows, and Event Viewer's Application log names the
+DLL it happened in. The game's own handler writes a report of its own and closes the
+game without a word.</li>
 </ul>
 
 <h2 id="launch-options">Launch options</h2>

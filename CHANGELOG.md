@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A new Play Options window with the stock checkboxes, Reset Tutorials and Credits
 - Skip Intro Video, on by default, in place of `-Intro:off`
-- Pause When Unfocused, in place of `-gp`, which takes effect at once
-- Game's Crash Handler, in place of `-ExceptionHandling:off`
+- Pause When Unfocused, off by default, in place of `-gp`, which takes effect at once
+- Game's Crash Handler, off by default, in place of `-ExceptionHandling:off`, so a crash goes to Windows, whose Event Viewer names the DLL it happened in
 - `-Intro`, `-gp` and `-ExceptionHandling` still count for the launch they are given with
 
 ## [0.1.2] - 2026-11-30

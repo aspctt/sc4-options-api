@@ -109,7 +109,8 @@ and Windows Error Reporting can keep a dump.
 The plugin's window (script `0x5C2B7700`, `PlayOptionsWindow.cpp`) is laid out like
 its Graphic Options window: the stock five checkboxes, a rule, Skip Intro Video, Pause
 When Unfocused and Game's Crash Handler, another rule, then Reset Tutorials, Credits,
-Accept and Cancel. It replaces slot 5 of the stock WinProc and jumps over `0x76AB50`,
+Accept and Cancel. Before anything is saved, the intro is skipped, the pause is off and
+so is the game's crash handler, since Windows names the DLL a crash happened in. It replaces slot 5 of the stock WinProc and jumps over `0x76AB50`,
 so both openers run it. Accept writes the stock five to their bytes, saves the other
 three under `[Play]` in `SC4OptionsAPI Preferences.ini`, applies the pause and the
 crash handler, saves the preferences and posts `0x231BBF91`. Reset Tutorials is greyed
@@ -122,5 +123,6 @@ line through `cIGZCmdLine::InsertArgument`, which the game then reads as it buil
 region screen (verified 2026-12-04). The pause goes through
 `cISC4App::EnableFullGamePauseOnAppFocusLoss`, which takes effect at once. The crash
 handler is found 0x1E8 bytes into the app, 0xC before the `cISC4App` interface, once the
-app's two virtual tables match 641's, and switched with `0x91DF5C`. A launch with
+app's two virtual tables match 641's, and switched with `0x91DF5C`; its flag at `+0x120`
+says whether it took (off, verified 2026-12-04). A launch with
 `-Intro`, `-gp` or `-ExceptionHandling` keeps that one for its launch.

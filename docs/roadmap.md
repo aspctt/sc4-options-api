@@ -221,8 +221,8 @@ What the game does today, and the addresses behind it, is in
       (`-ExceptionHandling:off`). The first two replace sc4-graphics-options'
       intro and pause settings (2026-12-04: saved in `SC4OptionsAPI
       Preferences.ini`, verified in game: the intro skipped through the command
-      line, the pause at once. The crash handler is only tried with
-      `-ExceptionHandling` given, which keeps it for that launch)
+      line, the pause at once, the crash handler off by default and read back
+      from its own flag. Launch options still count for their launch)
 - [x] Rebuild the menu with the same parts as Graphic Options (2026-12-04,
       verified in game, also at 800x600 windowed: the checkboxes, Accept, Cancel,
       Reset Tutorials and its warning, Credits on top of the window)

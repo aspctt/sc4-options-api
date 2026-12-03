@@ -91,6 +91,10 @@ namespace optionsapi
 		constexpr size_t CRASH_HANDLER_OFFSET = 0x1E8;
 		constexpr uintptr_t APP_TABLE = 0x00A86C2C;
 		constexpr uintptr_t APP_INTERFACE_TABLE = 0x00A86AF0;
+
+		// The handler's own flag, 0x120 bytes in, which its switch sets while the game's
+		// filter is installed and clears once the previous one is back (0x91DF66)
+		constexpr size_t CRASH_HANDLER_INSTALLED_OFFSET = 0x120;
 	}
 
 	//// State
@@ -201,10 +205,14 @@ namespace optionsapi
 			return appAddress + CRASH_HANDLER_OFFSET;
 		}
 
-		/** Turns the game's crash handler on or off. Returns false when it could not be found. */
+		/**
+		 * Turns the game's crash handler on or off. Returns false when it could not be found,
+		 * or did not end up as asked.
+		 */
 		bool SetCrashHandler(cISC4App& application, bool isOn)
 		{
-			void* const crashHandler = FindCrashHandler(application);
+			// Bytes, so its flag can be read at its offset
+			uint8_t* const crashHandler = static_cast<uint8_t*>(FindCrashHandler(application));
 			if (crashHandler == nullptr)
 			{
 				return false;
@@ -214,7 +222,10 @@ namespace optionsapi
 			// a pointer in this 32-bit process, so it converts to the function type exactly.
 			auto const gameFunction = reinterpret_cast<SetCrashHandlerFunction>(ResolveGameAddress(GAME_SET_CRASH_HANDLER));
 			gameFunction(crashHandler, nullptr, isOn);
-			return true;
+
+			// Read the handler's flag back, so the log says what the game did rather than
+			// what it was asked
+			return (crashHandler[CRASH_HANDLER_INSTALLED_OFFSET] != 0) == isOn;
 		}
 	}
 
@@ -329,7 +340,7 @@ namespace optionsapi
 		}
 		else
 		{
-			LogWarn("The game's crash handler was left as it was: it is only known in version %u.", SUPPORTED_GAME_VERSION);
+			LogWarn("The game's crash handler could not be turned %s: it is only known in version %u, laid out as it was found there.", choices.isCrashHandlerOn ? "on" : "off", SUPPORTED_GAME_VERSION);
 		}
 	}
 }

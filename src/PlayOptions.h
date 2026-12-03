@@ -42,9 +42,11 @@ namespace optionsapi
 
 	//// Constants
 
-	// The choices before any are saved: the intro skipped, as most players launch with
-	// -Intro:off, and the game's own behaviour for the other two
-	constexpr PlayChoices DEFAULT_PLAY_CHOICES = { true, false, true };
+	// The choices before any are saved: the intro skipped, the game running on when it
+	// loses focus, as it always has, and the game's crash handler off. It writes a report
+	// and a minidump of its own and closes the game without a word, while Windows logs a
+	// crash with the DLL it happened in, which says more with a Plugins folder full of mods.
+	constexpr PlayChoices DEFAULT_PLAY_CHOICES = { true, false, false };
 
 	//// Public API
 
