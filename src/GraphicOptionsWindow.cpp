@@ -22,6 +22,7 @@
 #include "GraphicOptionsWindow.h"
 #include "ColourDepth.h"
 #include "DropdownLists.h"
+#include "GameDialogs.h"
 #include "GamePatch.h"
 #include "LaunchOptions.h"
 #include "LiveScreen.h"
@@ -37,10 +38,7 @@
 
 #include <cGZMessage.h>
 #include <cIGZApp.h>
-#include <cIGZCOM.h>
 #include <cIGZFrameWork.h>
-#include <cIGZMessage2Standard.h>
-#include <cIGZMessageServer2.h>
 #include <cIGZWin.h>
 #include <cIGZWinBtn.h>
 #include <cIGZWinCombo.h>
@@ -104,10 +102,6 @@ namespace optionsapi
 			// Why a screen size is greyed out, which its button only closes
 			NOTICE_DIRECTX_WRAPPER,
 		};
-
-		// The game's pause helper (0x5F91C0), a plain cdecl function: whether to pause or
-		// resume, then which of four services to cover
-		using PauseForDialogFunction = void (__cdecl*)(bool isPausing, bool first, bool second, bool third, bool fourth);
 
 		/**
 		 * The window procedure of the plugin's Graphic Options window, and the window and
@@ -247,11 +241,6 @@ namespace optionsapi
 		constexpr uintptr_t OPEN_SLOT = 0x00AB55F8 + 5 * sizeof(uint32_t);
 		constexpr uintptr_t GAME_OPEN = 0x00791490;
 
-		// The game's helper that pauses and resumes services around a modal dialog
-		// (0x5F91C0). The stock window passes 0, 0, 1, 1 for the services it covers
-		// (0x7913B1), which pauses services 0x46956659 and 0x66.
-		constexpr uintptr_t GAME_PAUSE_FOR_DIALOG = 0x005F91C0;
-
 		// The window's script and windows. The IDs were drawn at random, so that no stock
 		// window or other plugin uses them. 0x7D3E5A12 was the test window's Close button.
 		constexpr uint32_t SCRIPT_INSTANCE = 0x7D3E5A00;
@@ -347,15 +336,6 @@ namespace optionsapi
 
 		// The result the window ends its modal loop with, as the stock window does
 		constexpr uint32_t DIALOG_RESULT = 1;
-
-		// The game's message server, as GetSystemService takes it (0x4496A5)
-		constexpr uint32_t MESSAGE_SERVER_SERVICE_ID = 0x04FA845B;
-		constexpr uint32_t MESSAGE_SERVER_INTERFACE = 0x652294C7;
-
-		// What the stock window posts once it applied the preferences (0x792CE8), and the
-		// Audio Options window once it applied its own. Its listeners refresh what the
-		// preferences change, the clouds among them (0x7B0B6D).
-		constexpr uint32_t PREFERENCES_CHANGED_MESSAGE = 0x231BBF91;
 
 		// The window, in the game's UI script language. The root is a backdrop that the
 		// window grows to the screen's size, so clicks outside the panel stay in the dialog
@@ -476,15 +456,6 @@ namespace optionsapi
 
 	namespace
 	{
-		/** Pauses or resumes what the game pauses around its own dialogs. */
-		void PauseForDialog(bool isPausing)
-		{
-			// The game's function, at its address in this process. A function's address fits
-			// a pointer in this 32-bit process, so it converts to the function type exactly.
-			auto const gameFunction = reinterpret_cast<PauseForDialogFunction>(ResolveGameAddress(GAME_PAUSE_FOR_DIALOG));
-			gameFunction(isPausing, false, false, true, true);
-		}
-
 		/**
 		 * A group's level in the video preferences. Each menu row has its own field, some a
 		 * byte and some four, so the groups are spelt out rather than looked up.
@@ -618,28 +589,6 @@ namespace optionsapi
 			}
 
 			sizes.insert(std::upper_bound(sizes.begin(), sizes.end(), size, IsSmallerScreenSize), size);
-		}
-
-		/** Tells the game's listeners that the preferences changed, as the stock window does. */
-		void PostPreferencesChanged(void)
-		{
-			cRZAutoRefCount<cIGZMessageServer2> messageServer;
-			if (!RZGetFrameWork()->GetSystemService(MESSAGE_SERVER_SERVICE_ID, MESSAGE_SERVER_INTERFACE, messageServer.AsPPVoid()))
-			{
-				LogWarn("The game has no message server, so it was not told the preferences changed.");
-				return;
-			}
-
-			// The game's own message class, which the stock window builds directly (0x9134D6)
-			cRZAutoRefCount<cIGZMessage2Standard> message;
-			if (!GZCOM()->GetClassObject(GZCLSID_cRZMessage2Standard, GZIID_cIGZMessage2Standard, message.AsPPVoid()))
-			{
-				LogWarn("The game could not make a message, so it was not told the preferences changed.");
-				return;
-			}
-
-			message->SetType(PREFERENCES_CHANGED_MESSAGE);
-			messageServer->MessagePost(message, false);
 		}
 
 		/**

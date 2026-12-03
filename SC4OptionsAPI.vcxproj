@@ -124,6 +124,7 @@
     <ClCompile Include="src\BorderlessWindow.cpp" />
     <ClCompile Include="src\ColourDepth.cpp" />
     <ClCompile Include="src\DropdownLists.cpp" />
+    <ClCompile Include="src\GameDialogs.cpp" />
     <ClCompile Include="src\GamePatch.cpp" />
     <ClCompile Include="src\GraphicOptionsWindow.cpp" />
     <ClCompile Include="src\GraphicsOptionsGuard.cpp" />
@@ -171,6 +172,7 @@
     <ClInclude Include="src\BorderlessWindow.h" />
     <ClInclude Include="src\ColourDepth.h" />
     <ClInclude Include="src\DropdownLists.h" />
+    <ClInclude Include="src\GameDialogs.h" />
     <ClInclude Include="src\GamePatch.h" />
     <ClInclude Include="src\GraphicOptionsWindow.h" />
     <ClInclude Include="src\GraphicsOptionsGuard.h" />
