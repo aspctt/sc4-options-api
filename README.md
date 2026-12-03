@@ -31,6 +31,9 @@ SC4 Options API is a DLL plugin that takes this over:
   choice between the modern renderers ([scvk](https://github.com/aspctt/scvk)
   for Vulkan, [scd3d11](https://github.com/caspervg/scd3d11) for DirectX 11),
   Software and the game's own DirectX 7
+- A new Play Options menu: the stock settings, plus skipping the intro, pausing
+  when the game loses focus and turning off the game's crash handler, which all
+  used to need launch options
 - Next, a Mod Options menu, where every DLL mod that supports it lists its
   settings through the plugin's API, so they change in the game instead of in
   each mod's ini
@@ -48,17 +51,21 @@ size dropdown, a window mode choice and a renderer choice. With scvk the size an
 mode change at once; with other renderers they take effect at the next start, as
 a renderer change always does.
 
+The next release adds the plugin's own Play Options window. It keeps the stock
+checkboxes, Reset Tutorials and Credits, and replaces `-Intro:off`, `-gp` and
+`-ExceptionHandling:off` with a checkbox each.
+
 | Area | Status |
 |---|---|
 | Plugin loads and writes `SC4OptionsAPI.log` | Working |
 | Graphics settings without the `.sgr` files | Working |
 | New Graphic Options menu | Working |
+| Play Options menu | Working |
 | Mod options menu and API | Next |
-| Play Options menu | Planned |
 
 The plan is in [docs/roadmap.md](docs/roadmap.md), and what is known about how the
-game handles its graphics options is in
-[docs/graphics-options.md](docs/graphics-options.md).
+game handles its options is in [docs/graphics-options.md](docs/graphics-options.md)
+and [docs/play-options.md](docs/play-options.md).
 
 ## Installation
 
@@ -77,9 +84,8 @@ the Graphic Options window, launch options, settings and compatibility.
 
 sc4-graphics-options does the same job, so with both installed SC4 Options API
 leaves it out, and nothing in `SC4GraphicsOptions.ini` changes the game any
-more. It can be removed. Its intro and pause settings go with it: add
-`-Intro:off` to the game's launch options to skip the intro, or `-gp` to pause
-when the game loses focus.
+more. It can be removed, and its intro and pause settings are in the Play
+Options window.
 
 ## Building
 

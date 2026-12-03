@@ -136,6 +136,8 @@
     <ClCompile Include="src\Logger.cpp" />
     <ClCompile Include="src\OptionGroups.cpp" />
     <ClCompile Include="src\OptionSteps.cpp" />
+    <ClCompile Include="src\PlayOptions.cpp" />
+    <ClCompile Include="src\PlayOptionsWindow.cpp" />
     <ClCompile Include="src\OptionsAPIDirector.cpp" />
     <ClCompile Include="src\PreferencesFile.cpp" />
     <ClCompile Include="src\PreferencesReload.cpp" />
@@ -185,6 +187,8 @@
     <ClInclude Include="src\Logger.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />
+    <ClInclude Include="src\PlayOptions.h" />
+    <ClInclude Include="src\PlayOptionsWindow.h" />
     <ClInclude Include="src\PreferencesFile.h" />
     <ClInclude Include="src\PreferencesReload.h" />
     <ClInclude Include="src\Renderer.h" />

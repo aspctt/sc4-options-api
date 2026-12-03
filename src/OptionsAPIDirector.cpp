@@ -28,6 +28,8 @@
 #include "LaunchOptions.h"
 #include "LiveScreen.h"
 #include "Logger.h"
+#include "PlayOptions.h"
+#include "PlayOptionsWindow.h"
 #include "PreferencesReload.h"
 #include "Renderer.h"
 #include "RendererChoice.h"
@@ -131,6 +133,11 @@ namespace optionsapi
 			InstallLaunchOptions();
 			InstallColourDepth();
 
+			// The play settings that stand in for launch options: the intro is read from the
+			// command line once the region screen is built, and the pause from the
+			// preferences soon after the plugins load
+			InstallPlayOptions();
+
 			// A first start takes the plugin's own screen, before the renderer asks for it as
 			// it creates the game's window, and a window saved at the desktop's size, which is
 			// sc4-graphics-options' borderless, becomes Borderless. With Legacy Hardware the
@@ -152,10 +159,11 @@ namespace optionsapi
 
 			InstallGraphicsRules();
 
-			// The window is built from one of the plugin's UI scripts, so it needs them first
+			// The windows are built from the plugin's UI scripts, so they need them first
 			if (InstallUIScripts())
 			{
 				InstallGraphicOptionsWindow();
+				InstallPlayOptionsWindow();
 			}
 
 			// Hear when the game is up, which is when the rules have run and the preferences

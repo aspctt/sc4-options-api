@@ -93,3 +93,34 @@ player gave the switch. `0x44EED0` is slot 7 of the table the app keeps at `+0`
 (`0xA86C2C`); the app's `cIGZApp` is at `+0x2C` (`0xA86A68`), whose
 PreFrameWorkInit (`0x452360`) loads the plugins (`0x452CFC`). *Unverified* which
 interface the one at `+0` is, and so when the parser runs.
+
+**What the game's crash handler does** (`0x920415`, read from the code, *unverified*
+in game). It puts the previous filter back, writes a "SimCity Exception Report" with
+the exception's code, address, registers and time, and a "SimCity Exception Minidump"
+through DbgHelp's `MiniDumpWriteDump`, presumably into the `Exception Reports` folder
+it lists beside `Plugins` and `Regions`. With a debugger attached (`IsDebuggerPresent`)
+it hands the crash on; otherwise it ends the game with `TerminateProcess`, so the window
+just disappears. The exe also names EA's "Exception Report Uploader.exe". With the
+handler off, Windows takes the crash: Event Viewer logs it with the faulting module,
+and Windows Error Reporting can keep a dump.
+
+## The plugin's Play Options window
+
+The plugin's window (script `0x5C2B7700`, `PlayOptionsWindow.cpp`) is laid out like
+its Graphic Options window: the stock five checkboxes, a rule, Skip Intro Video, Pause
+When Unfocused and Game's Crash Handler, another rule, then Reset Tutorials, Credits,
+Accept and Cancel. It replaces slot 5 of the stock WinProc and jumps over `0x76AB50`,
+so both openers run it. Accept writes the stock five to their bytes, saves the other
+three under `[Play]` in `SC4OptionsAPI Preferences.ini`, applies the pause and the
+crash handler, saves the preferences and posts `0x231BBF91`. Reset Tutorials is greyed
+out while a city is open, and its warning's Accept posts `0xAC3B3FA6` and closes
+without saving, as the stock window does. Credits builds and runs the game's own
+credits WinProc on top of the window.
+
+At startup (`PlayOptions.cpp`, in OnStart) the plugin adds `-Intro:off` to the command
+line through `cIGZCmdLine::InsertArgument`, which the game then reads as it builds the
+region screen (verified 2026-12-04). The pause goes through
+`cISC4App::EnableFullGamePauseOnAppFocusLoss`, which takes effect at once. The crash
+handler is found 0x1E8 bytes into the app, 0xC before the `cISC4App` interface, once the
+app's two virtual tables match 641's, and switched with `0x91DF5C`. A launch with
+`-Intro`, `-gp` or `-ExceptionHandling` keeps that one for its launch.

@@ -19,14 +19,14 @@ code { font-family: Consolas, monospace; }
 <code>Video Cards.sgr</code>, two files written in 2003 that know no graphics card
 made since. Its options menu still offers 800x600 to 1600x1200, 16-bit colour and a
 "Hardware" renderer that means DirectX 7. SC4 Options API is a DLL plugin that takes
-this over. The <code>.sgr</code> files are no longer read, and the Graphic Options
-window is rebuilt for a modern PC.</p>
+this over. The <code>.sgr</code> files are no longer read, and the Graphic Options and
+Play Options windows are rebuilt for a modern PC.</p>
 <p>This project is not affiliated with, endorsed by or supported by Electronic Arts
 Inc. or Maxis.</p>
 
 <h2 id="status">Status</h2>
-<p><strong>First release.</strong> The graphics side is done, and everything that
-used to take launch options or ini files is in the Graphic Options window. Next comes
+<p>The graphics and play sides are done, and everything that used to take launch
+options or ini files is in the Graphic Options and Play Options windows. Next comes
 a Mod Options menu, where every DLL mod that supports it lists its settings, so you
 change them in the game instead of in each mod's ini.</p>
 
@@ -77,12 +77,27 @@ unless a DirectX wrapper such as dgVoodoo 2 or DxWrapper stands in for DirectX.
 Without one, the larger sizes stay in the list but greyed out, and so does Borderless
 on a larger desktop.</p>
 
+<h2 id="play-options">The Play Options window</h2>
+<p>The stock checkboxes stay, with Reset Tutorials and Credits, and three settings
+join them that used to need launch options:</p>
+<ul>
+<li>Skip Intro Video, in place of <code>-Intro:off</code>. It is on by default and
+counts from the next start.</li>
+<li>Pause When Unfocused, in place of <code>-gp</code>. The game pauses while another
+window has the focus, from the moment you accept.</li>
+<li>Game's Crash Handler, in place of <code>-ExceptionHandling:off</code>. Turned off,
+a crash goes to Windows instead of the game's own handler, which helps when you need a
+crash dump.</li>
+</ul>
+
 <h2 id="launch-options">Launch options</h2>
 <p><code>-r</code>, <code>-f</code>, <code>-w</code> and <code>-d</code> work as
 before, for the launch they are given with. The game no longer saves them as your own
 settings, so the next start without them goes back to what the Graphic Options window
 says. <code>-f</code>, or <code>-r</code> at a size other than the desktop's, gives an
-exclusive fullscreen even when Borderless is chosen.</p>
+exclusive fullscreen even when Borderless is chosen. <code>-Intro</code>,
+<code>-gp</code> and <code>-ExceptionHandling</code> also still work for their launch,
+over what the Play Options window says.</p>
 <p>Your settings are saved in <code>SimCity 4.cfg</code> and in <code>SC4OptionsAPI
 Preferences.ini</code> beside it. With <code>-UserDir</code> they now stay in that
 folder. The game used to read <code>SimCity 4.cfg</code> before it knew the folder,
@@ -113,9 +128,8 @@ place.</li>
 <li><a href="https://github.com/0xC0000054/sc4-graphics-options">sc4-graphics-options</a>
 does the same job. With both installed, SC4 Options API leaves it out, so nothing in
 <code>SC4GraphicsOptions.ini</code> changes the game, and it can be removed. Its
-Borderless carries over. Add
-<code>-Intro:off</code> to the game's launch options to skip the intro, or
-<code>-gp</code> to pause when the game loses focus.</li>
+Borderless carries over, and its intro and pause settings are in the Play Options
+window.</li>
 <li>Tested alongside SC4Fix, SC4AutoSave, SC4CPUOptions, SC4DBPFLoading and
 sc4-disable-fps-limits.</li>
 </ul>
