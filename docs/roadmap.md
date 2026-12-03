@@ -213,7 +213,8 @@ What the game does today, and the addresses behind it, is in
       checkboxes (2026-12-04, from the binary: script `0x0A7DF315`, WinProc
       virtual table `0xAB4B64`, four bytes of `gameOptionPreferences` and one of
       `appPreferences`, in [play-options.md](play-options.md))
-- [ ] Decide which new play settings belong there
+- [x] Decide which new play settings belong there (2026-12-04: the three
+      launch options below. CPU cores and priority wait for Mod Options)
 - [ ] Settings for the game's own launch options, so they need no launch options
       either: skip the intro (`-Intro:off`), pause when the game loses focus
       (`-gp`) and turn off the game's own exception handling
@@ -230,6 +231,8 @@ What the game does today, and the addresses behind it, is in
       Plugins folder is often under Program Files where nothing can be written
 - [ ] A callback when a value changes, so a mod can apply it without a restart
 - [ ] A small example plugin and header for mod authors
+- [ ] CPU cores and priority, the settings behind `-CPUCount` and `-CPUPriority`,
+      made compatible with SC4CPUOptions, which sets them today
 
 ## Decided
 

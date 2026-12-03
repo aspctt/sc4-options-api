@@ -85,6 +85,11 @@ preferences' constructor (`0x449070`) starts it at 0; *unverified* whether
 `+0x1E8`, `on` or `enabled` calls it with true, and `verbose` turns it on with
 more. `0x91DF5C` installs the game's own unhandled exception filter (`0x91DF10`)
 through `SetUnhandledExceptionFilter`, keeping the previous one at `+0x128`, or
-puts the previous one back. *Unverified*: whether `0x44EED0` runs before the
-plugins load. If it does, inserting the switch is too late and the plugin has to
-make the same call itself.
+puts the previous one back. The app's constructor (`0x44ACD0`) already turns it
+on (`0x44B356`), before any plugin loads, and the parser only calls it when the
+switch is given. So the plugin can turn the handler off with the same call at any
+point, whether `0x44EED0` runs before or after it, and leaves it alone when the
+player gave the switch. `0x44EED0` is slot 7 of the table the app keeps at `+0`
+(`0xA86C2C`); the app's `cIGZApp` is at `+0x2C` (`0xA86A68`), whose
+PreFrameWorkInit (`0x452360`) loads the plugins (`0x452CFC`). *Unverified* which
+interface the one at `+0` is, and so when the parser runs.
