@@ -209,8 +209,10 @@ What the game does today, and the addresses behind it, is in
 
 ## Phase 2: Play options
 
-- [ ] Find the Play Options window and the preferences behind its five
-      checkboxes
+- [x] Find the Play Options window and the preferences behind its five
+      checkboxes (2026-12-04, from the binary: script `0x0A7DF315`, WinProc
+      virtual table `0xAB4B64`, four bytes of `gameOptionPreferences` and one of
+      `appPreferences`, in [play-options.md](play-options.md))
 - [ ] Decide which new play settings belong there
 - [ ] Settings for the game's own launch options, so they need no launch options
       either: skip the intro (`-Intro:off`), pause when the game loses focus
