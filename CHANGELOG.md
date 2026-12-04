@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 ### Added
 
 - A new Play Options window with the stock checkboxes, Reset Tutorials and Credits
@@ -66,7 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `-UserDir`, the game read `SimCity 4.cfg` before it knew the folder, so every start reset the options to first-start defaults and saved them over the folder's own
 - The launch options `-r`, `-f`, `-w` and `-d` only count for the start they are given with; the game no longer saves their screen size, window and renderer as the player's own
 
-[Unreleased]: https://github.com/aspctt/sc4-options-api/compare/0.1.2...HEAD
+[Unreleased]: https://github.com/aspctt/sc4-options-api/compare/0.2.0...HEAD
+[0.2.0]: https://github.com/aspctt/sc4-options-api/compare/0.1.2...0.2.0
 [0.1.2]: https://github.com/aspctt/sc4-options-api/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/aspctt/sc4-options-api/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/aspctt/sc4-options-api/releases/tag/0.1.0

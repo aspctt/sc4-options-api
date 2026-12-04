@@ -43,17 +43,17 @@ Arts Inc. or Maxis.
 
 ## Status
 
-**0.1.2, the latest release.** The graphics side is done: everything that used
-to take launch options or ini files is in the Graphic Options window. The `.sgr`
-files are no longer needed, and the Graphic Options button opens the plugin's own
-window, with sliders for the quality settings, the stock checkboxes, a screen
-size dropdown, a window mode choice and a renderer choice. With scvk the size and
-mode change at once; with other renderers they take effect at the next start, as
-a renderer change always does.
+**0.2.0, the latest release.** The graphics and play sides are done: everything
+that used to take launch options or ini files is in the Graphic Options and Play
+Options windows. The `.sgr` files are no longer needed, and the Graphic Options
+button opens the plugin's own window, with sliders for the quality settings, the
+stock checkboxes, a screen size dropdown, a window mode choice and a renderer
+choice. With scvk the size and mode change at once; with other renderers they take
+effect at the next start, as a renderer change always does.
 
-The next release adds the plugin's own Play Options window. It keeps the stock
-checkboxes, Reset Tutorials and Credits, and replaces `-Intro:off`, `-gp` and
-`-ExceptionHandling:off` with a checkbox each.
+Play Options keeps the stock checkboxes, Reset Tutorials and Credits, and replaces
+`-Intro:off`, `-gp` and `-ExceptionHandling:off` with a checkbox each. The intro videos
+are skipped and a crash goes to Windows unless you change them there.
 
 | Area | Status |
 |---|---|
