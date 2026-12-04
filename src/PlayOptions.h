@@ -37,16 +37,17 @@ namespace optionsapi
 	{
 		bool shouldSkipIntro;
 		bool shouldPauseWhenUnfocused;
-		bool isCrashHandlerOn;
+		bool shouldUseSystemCrashHandler;
 	};
 
 	//// Constants
 
-	// The choices before any are saved: the intro skipped, the game running on when it
-	// loses focus, as it always has, and the game's crash handler off. It writes a report
-	// and a minidump of its own and closes the game without a word, while Windows logs a
-	// crash with the DLL it happened in, which says more with a Plugins folder full of mods.
-	constexpr PlayChoices DEFAULT_PLAY_CHOICES = { true, false, false };
+	// The choices before any are saved: the intro videos skipped, the game running on when
+	// it loses focus, as it always has, and crashes left to Windows instead of the game's own
+	// handler. That one writes a report and a minidump of its own and closes the game
+	// without a word, while Windows logs a crash with the DLL it happened in, which says
+	// more with a Plugins folder full of mods.
+	constexpr PlayChoices DEFAULT_PLAY_CHOICES = { true, false, true };
 
 	//// Public API
 
@@ -68,9 +69,9 @@ namespace optionsapi
 	bool SavePlayChoices(PlayChoices const& choices);
 
 	/**
-	 * Applies the choices that can change while the game runs, the pause and the crash
-	 * handler, unless this launch's options decide them. The intro waits for the next
-	 * start.
+	 * Applies the choices that can change while the game runs, the pause and which crash
+	 * handler takes a crash, unless this launch's options decide them. The intro waits for
+	 * the next start.
 	 */
 	void ApplyPlayChoices(PlayChoices const& choices);
 }

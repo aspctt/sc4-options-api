@@ -63,7 +63,7 @@ namespace optionsapi
 		constexpr char const* PLAY_SECTION = "Play";
 		constexpr char const* SKIP_INTRO_KEY = "SkipIntro";
 		constexpr char const* PAUSE_WHEN_UNFOCUSED_KEY = "PauseWhenUnfocused";
-		constexpr char const* CRASH_HANDLER_KEY = "CrashHandler";
+		constexpr char const* SYSTEM_CRASH_HANDLER_KEY = "UseOSCrashHandler";
 		constexpr char const* ON_VALUE = "on";
 		constexpr char const* OFF_VALUE = "off";
 		constexpr size_t VALUE_TEXT_CAPACITY = 8;
@@ -169,11 +169,11 @@ namespace optionsapi
 			cRZBaseString value;
 			if (!commandLine.IsSwitchPresent(cRZBaseString(INTRO_SWITCH), value, true) || _stricmp(value.ToChar(), OFF_VALUE) != 0)
 			{
-				LogWarn("%s was added to the command line, but the game does not read it there, so the intro plays.", SKIPPED_INTRO_ARGUMENT);
+				LogWarn("%s was added to the command line, but the game does not read it there, so the intro videos play.", SKIPPED_INTRO_ARGUMENT);
 				return;
 			}
 
-			LogInfo("The intro is skipped, as Play Options says.");
+			LogInfo("The intro videos are skipped, as Play Options says.");
 		}
 
 		/**
@@ -246,7 +246,7 @@ namespace optionsapi
 		{
 			savedChoices.shouldSkipIntro = LoadChoice(path, SKIP_INTRO_KEY, DEFAULT_PLAY_CHOICES.shouldSkipIntro);
 			savedChoices.shouldPauseWhenUnfocused = LoadChoice(path, PAUSE_WHEN_UNFOCUSED_KEY, DEFAULT_PLAY_CHOICES.shouldPauseWhenUnfocused);
-			savedChoices.isCrashHandlerOn = LoadChoice(path, CRASH_HANDLER_KEY, DEFAULT_PLAY_CHOICES.isCrashHandlerOn);
+			savedChoices.shouldUseSystemCrashHandler = LoadChoice(path, SYSTEM_CRASH_HANDLER_KEY, DEFAULT_PLAY_CHOICES.shouldUseSystemCrashHandler);
 		}
 		else
 		{
@@ -297,7 +297,7 @@ namespace optionsapi
 		// Each one is written on its own, so all three are tried even when one fails
 		bool const isIntroSaved = SaveChoice(path, SKIP_INTRO_KEY, choices.shouldSkipIntro);
 		bool const isPauseSaved = SaveChoice(path, PAUSE_WHEN_UNFOCUSED_KEY, choices.shouldPauseWhenUnfocused);
-		bool const isCrashHandlerSaved = SaveChoice(path, CRASH_HANDLER_KEY, choices.isCrashHandlerOn);
+		bool const isCrashHandlerSaved = SaveChoice(path, SYSTEM_CRASH_HANDLER_KEY, choices.shouldUseSystemCrashHandler);
 		if (!isIntroSaved || !isPauseSaved || !isCrashHandlerSaved)
 		{
 			return false;
@@ -334,13 +334,13 @@ namespace optionsapi
 		{
 			LogInfo("This launch's -ExceptionHandling decides the game's crash handler.");
 		}
-		else if (SetCrashHandler(*application, choices.isCrashHandlerOn))
+		else if (SetCrashHandler(*application, !choices.shouldUseSystemCrashHandler))
 		{
-			LogInfo("The game's crash handler is %s.", choices.isCrashHandlerOn ? "on" : "off");
+			LogInfo(choices.shouldUseSystemCrashHandler ? "Crashes go to Windows: the game's crash handler is off." : "The game's crash handler is on.");
 		}
 		else
 		{
-			LogWarn("The game's crash handler could not be turned %s: it is only known in version %u, laid out as it was found there.", choices.isCrashHandlerOn ? "on" : "off", SUPPORTED_GAME_VERSION);
+			LogWarn("The game's crash handler could not be turned %s: it is only known in version %u, laid out as it was found there.", choices.shouldUseSystemCrashHandler ? "off" : "on", SUPPORTED_GAME_VERSION);
 		}
 	}
 }

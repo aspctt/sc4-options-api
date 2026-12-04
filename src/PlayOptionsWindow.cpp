@@ -61,7 +61,7 @@ namespace optionsapi
 			PLAY_SETTING_EXPANDED_TOOLTIPS,
 			PLAY_SETTING_SKIP_INTRO,
 			PLAY_SETTING_PAUSE_WHEN_UNFOCUSED,
-			PLAY_SETTING_CRASH_HANDLER,
+			PLAY_SETTING_USE_SYSTEM_CRASH_HANDLER,
 			PLAY_SETTING_COUNT,
 		};
 
@@ -205,7 +205,7 @@ namespace optionsapi
 			{ 0x5C2B7744, PLAY_SETTING_EXPANDED_TOOLTIPS },
 			{ 0x5C2B7745, PLAY_SETTING_SKIP_INTRO },
 			{ 0x5C2B7746, PLAY_SETTING_PAUSE_WHEN_UNFOCUSED },
-			{ 0x5C2B7747, PLAY_SETTING_CRASH_HANDLER },
+			{ 0x5C2B7747, PLAY_SETTING_USE_SYSTEM_CRASH_HANDLER },
 		};
 
 		// The buttons that report to the window procedure, besides the checkboxes
@@ -253,12 +253,12 @@ namespace optionsapi
          <LEGACY clsid=GZWinText iid=IGZWinText area=(29,84,323,105) fillcolor=(0,0,0) caption="Expanded Tooltips" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,110,321,111) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x5c2b7745 area=(8,114,24,130) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
-         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,112,323,133) fillcolor=(0,0,0) caption="Skip Intro Video" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,112,323,133) fillcolor=(0,0,0) caption="Skip Intro Videos" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x5c2b7746 area=(8,134,24,150) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
          <LEGACY clsid=GZWinText iid=IGZWinText area=(29,132,323,153) fillcolor=(0,0,0) caption="Pause When Unfocused" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
 )script"
 			R"script(         <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x5c2b7747 area=(8,154,24,170) fillcolor=(204,204,204) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,14416245} toggle=off triggerondown=off showcaption=no fill=yes autosize=no wrapcaption=no shiftcaption=no tips=no tipsdelay=no tipstimeout=no style=radiocheck gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca4d1943,2a5c322b} >
-         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,152,323,173) fillcolor=(0,0,0) caption="Game's Crash Handler" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
+         <LEGACY clsid=GZWinText iid=IGZWinText area=(29,152,323,173) fillcolor=(0,0,0) caption="Use OS' Crash Handler" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=yes font=GenBodyMedium align=lefttop notify=no wrapped=no opaque=no forecolor=(63,73,103) bkgcolor=(0,0,0) gutters=(2,2) textoffsets=(0,0) >
          <LEGACY clsid=GZWinFlatRect iid=IGZWinFlatRect area=(9,178,321,179) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no colorleft=(0,0,0) colortop=(0,0,0) colorright=(0,0,0) colorbottom=(0,0,0) >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x5c2b7722 area=(8,186,322,216) fillcolor=(204,204,204) caption="Reset Tutorials" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=yes tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="Puts the tutorial cities back in Maxisland. Only in the region view." tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
          <LEGACY clsid=GZWinBtn iid=IGZWinBtn id=0x5c2b7723 area=(8,220,322,250) fillcolor=(204,204,204) caption="Credits" winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=no winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=yes winflag_mousetrans=no winflag_ignoremouse=no image={46a006b0,144161eb} font=GenButton colorfontnormal=(63,73,103) colorfontdisabled=(102,102,102) colorfonthilited=(63,73,103) colorfontnormalbkg=(0,0,0) colorfontdisabledbkg=(0,0,0) colorfonthilitedbkg=(0,0,0) toggle=off triggerondown=off showcaption=yes fill=yes autosize=no wrapcaption=no shiftcaption=yes tips=no tipsdelay=no tipstimeout=no style=standard gutters=(0,0,0,0) tiptext="" tipoffsets=(0,0) tipflag=0x01000000 align=center btnclicksnd={ca47efd9,4a5c31d7} >
@@ -424,7 +424,7 @@ namespace optionsapi
 		PlayChoices const savedChoices = GetPlayChoices();
 		chosenSettings[PLAY_SETTING_SKIP_INTRO] = savedChoices.shouldSkipIntro;
 		chosenSettings[PLAY_SETTING_PAUSE_WHEN_UNFOCUSED] = savedChoices.shouldPauseWhenUnfocused;
-		chosenSettings[PLAY_SETTING_CRASH_HANDLER] = savedChoices.isCrashHandlerOn;
+		chosenSettings[PLAY_SETTING_USE_SYSTEM_CRASH_HANDLER] = savedChoices.shouldUseSystemCrashHandler;
 
 		// Take its messages
 		cRZAutoRefCount<cIGZWinGen> windowGeneric;
@@ -708,7 +708,7 @@ namespace optionsapi
 		PlayChoices const choices = {
 			chosenSettings[PLAY_SETTING_SKIP_INTRO],
 			chosenSettings[PLAY_SETTING_PAUSE_WHEN_UNFOCUSED],
-			chosenSettings[PLAY_SETTING_CRASH_HANDLER],
+			chosenSettings[PLAY_SETTING_USE_SYSTEM_CRASH_HANDLER],
 		};
 
 		if (!SavePlayChoices(choices))
@@ -716,15 +716,15 @@ namespace optionsapi
 			LogWarn("The Play Options settings could not be saved, so the next start keeps the previous ones.");
 		}
 
-		// Apply the pause and the crash handler before the game hears of the change, so its
-		// listeners read the new pause from the preferences (0x451ED0). The game's
+		// Apply the pause and the crash handler choice before the game hears of the change,
+		// so its listeners read the new pause from the preferences (0x451ED0). The game's
 		// SavePreferences has no result of its own (0x44BDB0), so its answer is not read.
 		ApplyPlayChoices(choices);
 		application->SavePreferences();
 		PostPreferencesChanged();
 
 		LogInfo("Play Options accepted: auto go to disaster %u, edge scrolling %u, auto edge reconciliation %u, urgent advice dialogs %u, expanded tooltips %u.", chosenSettings[PLAY_SETTING_AUTO_GO_TO_DISASTER] ? 1 : 0, chosenSettings[PLAY_SETTING_EDGE_SCROLLING] ? 1 : 0, chosenSettings[PLAY_SETTING_AUTO_EDGE_RECONCILIATION] ? 1 : 0, chosenSettings[PLAY_SETTING_URGENT_ADVICE_DIALOGS] ? 1 : 0, chosenSettings[PLAY_SETTING_EXPANDED_TOOLTIPS] ? 1 : 0);
-		LogInfo("Play Options accepted: skip intro %u, pause when unfocused %u, crash handler %u.", choices.shouldSkipIntro ? 1 : 0, choices.shouldPauseWhenUnfocused ? 1 : 0, choices.isCrashHandlerOn ? 1 : 0);
+		LogInfo("Play Options accepted: skip intro videos %u, pause when unfocused %u, use OS crash handler %u.", choices.shouldSkipIntro ? 1 : 0, choices.shouldPauseWhenUnfocused ? 1 : 0, choices.shouldUseSystemCrashHandler ? 1 : 0);
 		Close();
 	}
 
