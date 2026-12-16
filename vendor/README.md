@@ -21,7 +21,7 @@ interface declaration.
 
 ## Provenance
 
-### gzcom-dll (48 files)
+### gzcom-dll (54 files)
 
 <https://github.com/SC4SDK/gzcom-dll> (formerly `nsgomez/gzcom-dll`) · Copyright (C) 2016 Nelson Gomez,
 (C) 2024 memo, (C) 2024-2026 Nicholas Hayes, and contributors ·
@@ -32,6 +32,9 @@ against upstream again, and only `cRZBaseWinProc` had changed: it now takes
 its reference count from `cRZUnknown`, which was added with it.
 `cIGZCOMLibrary.h` came at `74a527c` too, later, to find another plugin
 among the libraries the game has loaded.
+The text, text edit, spinner, scrollbar, message filter and cheat code
+manager headers came at `74a527c` as well, for the Mod Options window, each
+checked slot by slot against the 641 game first.
 
 | Path | Role |
 |---|---|
@@ -48,6 +51,9 @@ among the libraries the game has loaded.
 | `include/GZCLSIDDefs.h` | Well-known class IDs |
 | `include/cIGZWin.h`, `include/cIGZWinGen.h`, `include/cIGZWinMgr.h`, `include/cIGZWinProc.h`, `include/cGZMessage.h` | The game's windows, their manager and the messages they send |
 | `include/cIGZWinBtn.h`, `include/cIGZWinSlider.h`, `include/cIGZWinCombo.h` | Buttons, checkboxes, sliders and dropdowns |
+| `include/cIGZWinText.h`, `include/cIGZWinTextEdit.h`, `include/cIGZWinSpinner.h`, `include/cIGZWinScrollbar.h` | Labels, text fields, number arrows and scrollbars |
+| `include/cIGZWinMessageFilter.h` | A filter a window asks first, which catches the mouse wheel |
+| `include/cIGZCheatCodeManager.h` | The game's cheat codes |
 | `include/cIGZMessage2.h`, `include/cIGZMessage2Standard.h`, `include/cIGZMessageServer2.h`, `include/cIGZMessageTarget2.h` | The game's message server, which hears that the preferences changed, and the targets it tells when a region opens |
 | `include/cRZBaseWinProc.h`, `src/cRZBaseWinProc.cpp` | Base window procedure |
 | `include/cRZUnknown.h` | Reference count that deletes its object when the last reference goes, which the base window procedure uses |
