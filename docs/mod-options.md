@@ -1147,7 +1147,7 @@ the longer of `Minimum` and `Maximum` as written with `Decimals`, plus 8, at lea
 | Kind | Lines | Parts used (x within the right box) |
 |---|---|---|
 | Heading | 1, a blank line before unless first | heading (12,T+4,478,T+22) GenSubHeader |
-| Note | as many as it wraps to | label widened to (12,T+3,478,T+21), GenBodyLight |
+| Note | as many as it wraps to | label widened to (12,T+3,478,T+21), GenBodyMedium like the ruler that wraps it, so the measured width holds |
 | Checkbox | 1 | label, checkbox (242,T+4,258,T+20) `{46a006b0,14416245}` |
 | Choice, radio | 1 per option | label on the first; radio (242,T+4,258,T+20) `{46a006b0,14416246}` and side text (262,T+3,478,T+21) per option |
 | Choice, dropdown | 1 | label, dropdown (242,T+2,478,T+22) |
@@ -1166,9 +1166,9 @@ arrows.
 
 **Pointing at a control** (G24) fills the description too: checkboxes and radio buttons are
 `GZWinBtn`s and send the same hover message whatever their style (`controls.md` 4); slider,
-dropdown, field and arrows are caught by the message filter below on the mouse-move message.
-Which of types 7 to 13 that is, and whether those four pass it to their filters, is *unverified*
-(step 2); without it the description follows the label and the buttons only.
+dropdown, field and arrows are caught by the message filter below on the mouse-move message,
+type 13, which all four pass to their filters, with 7 (button down) and 10 (button up) (seen in
+game on 2026-12-16, step 2).
 
 **Refill** on scroll or page change: focus the root first, which commits a field through its
 synchronous focus-lost message before the row means another setting; then, under an "is filling"
@@ -1427,7 +1427,7 @@ game through temporary cheats; its report is
 4. **In-game facts still open:** shrinking in place, a redirected VirtualStore write (and GOG's
    exe), whether the write that creates a VirtualStore twin fires the game's watcher, and how the
    watcher behaves under Wine or Proton (both harmless given the hold, G28); failed loads in the COM
-   library list; the mouse-move message the filters see; RGBA icon blending on the city bar; sc4pac
+   library list; RGBA icon blending on the city bar; sc4pac
    symbolic links; what a city loses without each needed mod.
 5. **Tutorials:** ignore the button and the `ModOptions` cheat during a city tutorial (proposed),
    or open the window?

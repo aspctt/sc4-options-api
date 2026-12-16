@@ -24,8 +24,9 @@
  * or off (docs/mod-options.md). It opens from the plugin's own button on the options
  * toolbar (ModOptionsButton.h), since the game has no window of its own to replace.
  *
- * For now it is the empty frame of the window: the panel, its two boxes and its buttons,
- * laid out for an 800x600 screen.
+ * The window shows any number of mods and settings through two pools of rows, the mod list on
+ * the left and the chosen mod's page on the right, laid out for an 800x600 screen. Until it
+ * reads real mods, made-up ones fill it (ModOptionsSamples.h) and nothing is saved.
  */
 namespace optionsapi
 {

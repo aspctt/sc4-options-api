@@ -135,6 +135,10 @@
     <ClCompile Include="src\LiveScreen.cpp" />
     <ClCompile Include="src\Logger.cpp" />
     <ClCompile Include="src\ModOptionsButton.cpp" />
+    <ClCompile Include="src\ModOptionsCheat.cpp" />
+    <ClCompile Include="src\ModOptionsPage.cpp" />
+    <ClCompile Include="src\ModOptionsSamples.cpp" />
+    <ClCompile Include="src\ModOptionsScript.cpp" />
     <ClCompile Include="src\ModOptionsWindow.cpp" />
     <ClCompile Include="src\OptionGroups.cpp" />
     <ClCompile Include="src\OptionSteps.cpp" />
@@ -188,6 +192,11 @@
     <ClInclude Include="src\LiveScreen.h" />
     <ClInclude Include="src\Logger.h" />
     <ClInclude Include="src\ModOptionsButton.h" />
+    <ClInclude Include="src\ModOptionsCheat.h" />
+    <ClInclude Include="src\ModOptionsLayout.h" />
+    <ClInclude Include="src\ModOptionsPage.h" />
+    <ClInclude Include="src\ModOptionsSamples.h" />
+    <ClInclude Include="src\ModOptionsScript.h" />
     <ClInclude Include="src\ModOptionsWindow.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />

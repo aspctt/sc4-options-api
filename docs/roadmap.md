@@ -239,13 +239,16 @@ The design is in [mod-options.md](mod-options.md), its research in
       (2026-12-16)
 - [ ] A Mod Options button on the options toolbar in the region and city views,
       and the cheat code `ModOptions`, both opening its window (2026-12-16: the
-      button, added beside Play Options as each view builds its toolbar, opens an
-      empty window, verified in game in both views. The cheat and an icon of its
-      own follow)
+      button, added beside Play Options as each view builds its toolbar, and the
+      cheat both open the window, verified in game in both views. An icon of its
+      own follows)
 - [ ] The window, as the user's sketch has it: every DLL in both Plugins
       folders listed on the left with an on/off checkbox (the game's own
       `[Admin] Enabled`, for the next start), the chosen mod's settings on the
-      right, and "Options API" first with the plugin's own settings
+      right, and "Options API" first with the plugin's own settings (2026-12-16:
+      generated at start with both pools of rows and every kind of control, filled
+      with made-up mods, verified in game: scrolling, the wheel, fields, Escape,
+      shortened names and the colours. It builds in about 16 ms)
 - [ ] A public GZCOM interface, `include/OptionsAPIMods.h`, through which a mod
       declares its settings and hears accepted changes, so it can apply them
       without a restart: checkboxes, radio buttons and dropdowns, sliders and

@@ -29,6 +29,7 @@
 #include "LiveScreen.h"
 #include "Logger.h"
 #include "ModOptionsButton.h"
+#include "ModOptionsCheat.h"
 #include "ModOptionsWindow.h"
 #include "PlayOptions.h"
 #include "PlayOptionsWindow.h"
@@ -236,10 +237,11 @@ namespace optionsapi
 			InstallRendererNotice();
 
 			// The Mod Options button joins each view's toolbar as the view is built, which the
-			// game's message server reports, up by now
+			// game's message server reports, up by now, and the ModOptions cheat opens it too
 			if (isModOptionsWindowInstalled)
 			{
 				InstallModOptionsButton();
+				InstallModOptionsCheat();
 			}
 
 			SC4Preferences* const preferences = sc4Application->GetPreferences();
@@ -276,6 +278,7 @@ namespace optionsapi
 			ReleaseGraphicsRules();
 			UninstallRendererNotice();
 			UninstallModOptionsButton();
+			UninstallModOptionsCheat();
 			UninstallBorderlessWindow();
 			return true;
 		}
