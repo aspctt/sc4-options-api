@@ -231,15 +231,38 @@ What the game does today, and the addresses behind it, is in
 
 ## Phase 3: Mod options and API
 
-- [ ] A Mod Options button on the options toolbar and its window
-- [ ] A public GZCOM interface other DLLs query to register settings (on and
-      off, sliders, dropdowns), grouped under each mod's name
-- [ ] Values saved in the user's `Documents\SimCity 4` folder, since the game's
-      Plugins folder is often under Program Files where nothing can be written
-- [ ] A callback when a value changes, so a mod can apply it without a restart
-- [ ] A small example plugin and header for mod authors
-- [ ] CPU cores and priority, the settings behind `-CPUCount` and `-CPUPriority`,
-      made compatible with SC4CPUOptions, which sets them today
+The design is in [mod-options.md](mod-options.md), its research in
+`external-files/phase3-research/`.
+
+- [x] Research the toolbar, the UI toolkit, existing mods' settings, the sc4pac
+      channels and other games' mod menus, and settle the design with the user
+      (2026-12-16)
+- [ ] A Mod Options button on the options toolbar in the region and city views,
+      and the cheat code `ModOptions`, both opening its window (2026-12-16: the
+      button, added beside Play Options as each view builds its toolbar, opens an
+      empty window, verified in game in both views. The cheat and an icon of its
+      own follow)
+- [ ] The window, as the user's sketch has it: every DLL in both Plugins
+      folders listed on the left with an on/off checkbox (the game's own
+      `[Admin] Enabled`, for the next start), the chosen mod's settings on the
+      right, and "Options API" first with the plugin's own settings
+- [ ] A public GZCOM interface, `include/OptionsAPIMods.h`, through which a mod
+      declares its settings and hears accepted changes, so it can apply them
+      without a restart: checkboxes, radio buttons and dropdowns, sliders and
+      number fields, text, flags, headings and notes
+- [ ] A declaration file beside a mod's DLL, `<DLL name>.OptionsAPI.ini`, so a
+      mod offers its settings without code
+- [ ] Values stay in each mod's own ini, edited in place. Nothing is created,
+      renamed or switched back on in a Plugins folder while the game runs,
+      since the game watches both folders and loads new DLLs at once
+- [ ] Built-in entries for Department of Efficiency (whose own button in the
+      stock Play Options window 0.2.0 hides), SC4AutoSave, SCD3D11,
+      SC4RenderServices and SC4QueryUIHooks
+- [ ] A header-only helper and an example mod for mod authors
+- [ ] scvk offers its VSync, LiveShadows and MaxFPS through the API (scvk's own
+      work, briefed 2026-12-15)
+- [ ] The headers in `include/` move to MIT; the plugin stays
+      LGPL-2.1-or-later
 
 ## Decided
 
@@ -254,3 +277,8 @@ What the game does today, and the addresses behind it, is in
   uninstalled, with `-Intro:off` and `-gp` for its intro and pause settings.
   Uninstalling is still worth it while scvk and scd3d11 read
   `SC4GraphicsOptions.ini` on their own.
+- Mod Options (2026-12-15 and 16): mods keep their values in their own ini,
+  not in a file of the plugin's, so a mod reads the same values with or
+  without it. Every DLL gets an on/off checkbox. The plugin offers no frame
+  rate or CPU settings of its own: sc4-disable-fps-limits gets a pull request
+  instead, and SC4CPUOptions 1.1.0 has no ini to edit. NAM is not offered.
