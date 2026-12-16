@@ -254,7 +254,10 @@ The design is in [mod-options.md](mod-options.md), its research in
       without a restart: checkboxes, radio buttons and dropdowns, sliders and
       number fields, text, flags, headings and notes
 - [ ] A declaration file beside a mod's DLL, `<DLL name>.OptionsAPI.ini`, so a
-      mod offers its settings without code
+      mod offers its settings without code (2026-12-17: the parser, the value
+      rules, the ini line editor and the queue of changes held until shutdown are
+      written and tested under both compilers, with the helper's own ini reader
+      proven to read every file as the plugin does)
 - [ ] Values stay in each mod's own ini, edited in place. Nothing is created,
       renamed or switched back on in a Plugins folder while the game runs,
       since the game watches both folders and loads new DLLs at once (2026-12-16:

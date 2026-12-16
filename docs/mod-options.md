@@ -139,10 +139,15 @@ X.ini is written when the game closes."
 ### 2.5 Launch overrides and relations
 
 A row may name a **launch switch** (`LaunchSwitch=VSync`, decision 9), read once at
-PreFrameWorkInit through the game's `cIGZCmdLine`: `-Name:value` through the value overload of
-`IsSwitchPresent`, as `PlayOptions.cpp` reads its switches, and a bare `-Name` through the overload
-without a value, which the value overload misses (`scd3d11/Settings.cpp:63-67`). Case, the `:`
-and quotes follow the game's own match, *unverified* until plan step 4 reads it. The value is read
+PreFrameWorkInit from the game's own split arguments (`cIGZCmdLine::argc` and `argv`) with the
+helper's copy of the game's match, read in plan step 4 (`work/is-switch-present.md`): a switch
+starts with `-`, `/` or `\`, its name is whole and ignores ASCII case, a value follows a `:`
+right after the name (`IsSwitchPresent` with a value, `0x9143CB`), one pair of outer `"` or `'`
+is cut from it, and a bare `-Name` is an exact match (`GetIndexOfSwitch`, `0x914001`), which the
+value overload misses (`scd3d11/Settings.cpp:63-67`). A value form anywhere wins over a bare one;
+the first of each wins. `-Name:` is neither. The plugin does not call the game's overloads for
+declared switches: with a lone quote (`-VSync:"`) they throw a C++ exception, and the overload
+without a value is also true for a value form. The value is read
 by the row's kind (a Checkbox takes nothing for on, or
 on, true, enabled, 1 and off, false, disabled, 0, scvk's `FLAG_ON_WORDS`). A value the row cannot
 read is no override, as scvk and SCD3D11 ignore it too (`scd3d11/Settings.cpp`, `Resolve`). An
@@ -590,8 +595,8 @@ Typed methods cover what most rows need; `Set` covers every other field, so the 
   before any DLL loads (`gzcom-services.md` 2.1, `0x45265A`), and both slots sit before the class's
   overloaded names, so MSVC and MinGW lay them out alike (3.2 rule 1); the overloaded
   `IsSwitchPresent` is what the helper must not call from MinGW. Only the match is copied from the
-  game's `IsSwitchPresent(cIGZString const&, cIGZString&, bool)`: case, the `:` before a value,
-  quotes. That rule is *unverified* until step 4 reads it; tests pin it, and step 9 compares the
+  game's `IsSwitchPresent(cIGZString const&, cIGZString&, bool)` and `GetIndexOfSwitch`, read in
+  step 4 (2.5); `tests/HelperSwitchTests.cpp` pins it on 42 cases, and step 9 compares the
   two readings in game.
 - **The change function** is a static `__cdecl` member with the `ModSettings` as context. It steps
   through `settings` by `settingSize`, parses each value by its row's rule, stores it when it
@@ -718,13 +723,14 @@ say "Takes effect at the next start". `BuildDeclaration()` gives the text to shi
 |---|---|
 | `src/ModsService.cpp/.h` | The static class object: thread check, argument checks, `Busy`, generations, copies |
 | `src/ModRegistry.cpp/.h` | One page per DLL path: precedence, declarations, running values, launch switches; calling change functions |
-| `src/Declarations.cpp/.h`, `IniDocument.cpp/.h` | Parser and validator of section 4 with the value rules of 2.3; the line editor of 6.2 on bytes in memory. Both pure |
+| `src/Declarations.cpp/.h`, `SettingValues.cpp/.h`, `IniDocument.cpp/.h` | Parser and validator of section 4; the value rules of 2.3 and 4.5; the line editor of 6.2 on bytes in memory, with the game's own `[Admin] Enabled` reading. All pure |
+| `src/FileHash.cpp/.h` | SHA-256 through CNG, for `DllSha256` |
 | `src/BuiltInDeclarations.cpp/.h` | The compatibility set and our own entry as text (6.4); the needed-by table (6.5) |
 | `src/IniFiles.cpp/.h`, `PendingWrites.cpp/.h` | Reading, in-place writing with its journal, read back, backups, VirtualStore; the queue, its merging (pure), flush and crash recovery (6.3) |
 | `src/PluginDlls.cpp/.h`, `LaunchSwitches.cpp/.h` | Both folders' DLLs, deduplicated; the COM library list, version resources, SHA-256 where asked, `[Admin] Enabled` (6.5); declared switches |
 | `src/ModOptionsScript.cpp/.h`, `ModOptionsPage.cpp/.h` | The window's UI script, generated at start from IDs and coordinates only; a page as display lines (pure) |
 | `src/ModOptionsWindow.cpp/.h`, `ModOptionsButton.cpp/.h` | The window procedure; the toolbar button |
-| `tests/` | The pure modules' cases and the helper's reader, built with MSVC and the MinGW check build |
+| `tests/` | The pure modules' cases, the helper's reader against the plugin's and its switch match against the game's, built with MSVC (`tools/run-tests.ps1`) and MinGW (`tools/test-mingw.sh`); `--corpus <folder>` also runs both readers over every ini in a folder |
 
 Changed: `OptionsAPIDirector.cpp` (`AddCls` and an `EnumClassObjects` claim at version 0;
 `EnumClassObjects` and OnStart both stay inert when loaded late (6.3), else OnStart records the
@@ -760,8 +766,9 @@ Each rule is a case in `tests/`, on the research's eighteen made-up files and te
    a valid multi-byte sequence); elsewhere it is refused on its row: "X.ini does not hold UTF-8
    text, so only plain ASCII can be saved here." No code-page conversion (2.2, later).
 5. **Lines** are blank, comment (`;` or `#` first after spaces), section (trimmed line `[Name]`,
-   ignoring case, untrimmed inside the brackets), key (text before the first `=`, trimmed, ignoring
-   case unless `MatchCase`), or stray. A header matching only after trimming inside
+   untrimmed inside the brackets), key (text before the first `=`, trimmed), or stray. Section
+   and key names ignore ASCII case unless `MatchCase`, which covers section names too, as boost
+   and DoE compare them with case. The first exact section's first matching key is the value. A header matching only after trimming inside
    (`[ AutoSave ]`), or with text after its `]` (`[AutoFinance] ; note`), makes its rows read-only:
    the game ignores such text (`existing-mods.md` 4), but DoE's `HeaderName` needs the trimmed
    line to end in `]` and would not see the section at all (`IniSections.h`).
@@ -771,11 +778,14 @@ Each rule is a case in `tests/`, on the research's eighteen made-up files and te
 7. **Change a value in place:** the bytes from the first non-space after `=` to the line's end
    change; indentation, the key's spelling and the spaces around `=` stay. Under
    `CommentsAfterValues=Keep` a comment after the value (from its first `;` or `#`) is kept, one
-   space before it. Under `Drop` it is dropped and logged: that row's reader does not cut comments,
+   space before it, none before it for an empty value, so emptying and filling a value never
+   grows the line. Under `Drop` it is dropped and logged: that row's reader does not cut comments,
    so it already read the comment as part of the value (`existing-mods.md` 3), and dropping it
    repairs the line.
 8. **A missing key** (unless `AddKey=no`) goes right after a commented-out line for it in its
-   section (`;MaxFPS=0`), else after the section's last non-blank line; a missing section is
+   section (`;MaxFPS=0`, `; MaxFPS = 0`), else after the section's last non-blank line, where a
+   block of comments right above the next header with a blank line above it belongs to that next
+   section (`[A] x=1 (blank) ; about B [B]` puts the key after `x=1`); a missing section is
    appended after a blank line, never a second one of the same name. **Required and Hidden keys**
    a file lacks are added with their defaults whenever it is written (unless `AddKey=no`), which
    repairs partial SC4AutoSave and Query UI Hooks files. **Unchanged values are never written**,
@@ -820,7 +830,7 @@ either. Both go to the queue.
 | A missing `X.ini` with | The page | At PostAppShutdown |
 |---|---|---|
 | `X_sc4pacnew.ini` | "X.ini is missing, so X runs without its settings. sc4pac installed X_sc4pacnew.ini; your changes create X.ini from it when the game closes." Values from it, editable | Copied from the current `_sc4pacnew`, never renamed, so sc4pac's uninstall and repair keep working (`channel-sweep.md` 3); edits and required keys applied; `CREATE_NEW` |
-| Nothing, `CreateFile=Declaration` | "X.ini does not exist yet. Your changes create it when the game closes." Values at `WhenMissing` | `; Created by SC4 Options API`, then each section with every row's key, built from the current declaration |
+| Nothing, `CreateFile=Declaration` | "X.ini does not exist yet. Your changes create it when the game closes." Values at `WhenMissing` | `; Created by SC4 Options API`, then each section with every row's key at the value the page showed (`WhenMissing` unless changed), so the file changes nothing but the player's edits |
 | Nothing, `PacnewOnly` or `Never` | "X.ini is missing, and X needs the one it ships with. Reinstall X to get it back." Read-only | Nothing |
 
 A file is created only when the player changed a row, or ticked the host row "Create X.ini with
@@ -835,7 +845,9 @@ at each Accept through a temporary file and `MoveFileExW(MOVEFILE_REPLACE_EXISTI
 MOVEFILE_WRITE_THROUGH)`; no watcher sees that folder. It is the one place chosen values wait
 outside a mod's own ini (decision 1), and it holds values, not copies of files: one item per target
 file, with the DLL it belongs to, its source when the file is to be created (`_sc4pacnew` or the
-declaration), and its edits as section, key and value.
+declaration), its edits as section, key and value, and its Required and Hidden keys, added only
+where the file lacks them. A file that does not exist yet holds, for merging, what the page shows
+for it: the `_sc4pacnew` value, else `WhenMissing`.
 
 - **Merging** (G10, pure, tested): a new edit replaces an earlier one of the same key; an edit back
   to what the file holds removes it; an item left without edits goes, and so does a creation whose
@@ -1326,6 +1338,12 @@ game-folder cases of steps 5 and 8) asks the user first and puts the files back 
    check on a dummy file; the helper's reader and the plugin's give the same values on every case
    (G25). Read the game's `IsSwitchPresent(cIGZString const&, cIGZString&, bool)` (`cIGZCmdLine`
    slot `0x20`, `LaunchOptions.cpp:68-72`) and pin its match rule in the helper's tests (G16).
+   Done on 2026-12-17: about 4,500 cases and 2.5 million checks pass under both compilers, 28
+   findings of two reviews fixed; the helper and the plugin agree on every generated and
+   real ini; the switch rule is in 2.5 (`work/is-switch-present.md`); the five entries of 4.7 and
+   6.4 parse without a problem, kept as test constants for step 6. Decided on the way: `MatchCase`
+   covers section names; a missing key's place (6.2 rule 8); a number with more places than
+   `Decimals` is never the same as one the row stores, so `15` rewrites a file's `15.0`.
 5. **The on/off list, the queue, the journal and crash recovery.** *In game*, with step 3's probe
    in the test `Plugins`: off, then on (no `OnStart` line until the next start); a DLL without an
    ini gets one at exit, and switched on again gets `Enabled=true` in it, never a deletion; off and
