@@ -126,6 +126,37 @@ namespace optionsapi
 		}
 	}
 
+	namespace
+	{
+		/**
+		 * Builds a script's window tree through the game's script service, which sets the
+		 * parent itself when one is given, and finds the root by its ID. Null when the
+		 * service is missing or the script did not build.
+		 */
+		cIGZWin* BuildWindow(uint32_t instance, uint32_t rootId, cIGZWin* parent)
+		{
+			if (!isInstalled)
+			{
+				return nullptr;
+			}
+
+			cRZAutoRefCount<cIGZUIScriptService> service;
+			if (!RZGetFrameWork()->GetSystemService(UI_SCRIPT_SERVICE_ID, UI_SCRIPT_SERVICE_INTERFACE, service.AsPPVoid()))
+			{
+				LogWarn("The game has no UI script service, so window 0x%08X was not built.", rootId);
+				return nullptr;
+			}
+
+			cIGZWin* const window = service->CreateWindowFromScript(cGZPersistResourceKey(UI_SCRIPT_TYPE, UI_SCRIPT_GROUP, instance), parent, rootId);
+			if (window == nullptr)
+			{
+				LogWarn("UI script 0x%08X did not build a window 0x%08X.", instance, rootId);
+			}
+
+			return window;
+		}
+	}
+
 	//// Public API
 
 	bool InstallUIScripts(void)
@@ -174,25 +205,18 @@ namespace optionsapi
 
 	cIGZWin* CreateWindowFromUIScript(uint32_t instance, uint32_t rootId)
 	{
-		if (!isInstalled)
-		{
-			return nullptr;
-		}
-
-		cRZAutoRefCount<cIGZUIScriptService> service;
-		if (!RZGetFrameWork()->GetSystemService(UI_SCRIPT_SERVICE_ID, UI_SCRIPT_SERVICE_INTERFACE, service.AsPPVoid()))
-		{
-			LogWarn("The game has no UI script service, so window 0x%08X was not built.", rootId);
-			return nullptr;
-		}
-
 		// No parent, which is what the game's own dialogs pass (0x791490)
-		cIGZWin* const window = service->CreateWindowFromScript(cGZPersistResourceKey(UI_SCRIPT_TYPE, UI_SCRIPT_GROUP, instance), nullptr, rootId);
-		if (window == nullptr)
+		return BuildWindow(instance, rootId, nullptr);
+	}
+
+	cIGZWin* CreateChildWindowFromUIScript(uint32_t instance, uint32_t rootId, cIGZWin* parent)
+	{
+		if (parent == nullptr)
 		{
-			LogWarn("UI script 0x%08X did not build a window 0x%08X.", instance, rootId);
+			LogWarn("Window 0x%08X has no parent to be built in.", rootId);
+			return nullptr;
 		}
 
-		return window;
+		return BuildWindow(instance, rootId, parent);
 	}
 }

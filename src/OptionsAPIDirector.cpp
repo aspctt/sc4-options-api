@@ -28,6 +28,8 @@
 #include "LaunchOptions.h"
 #include "LiveScreen.h"
 #include "Logger.h"
+#include "ModOptionsButton.h"
+#include "ModOptionsWindow.h"
 #include "PlayOptions.h"
 #include "PlayOptionsWindow.h"
 #include "PreferencesReload.h"
@@ -164,6 +166,7 @@ namespace optionsapi
 			{
 				InstallGraphicOptionsWindow();
 				InstallPlayOptionsWindow();
+				isModOptionsWindowInstalled = InstallModOptionsWindow();
 			}
 
 			// Hear when the game is up, which is when the rules have run and the preferences
@@ -232,6 +235,13 @@ namespace optionsapi
 			// Without scvk or scd3d11, say once that a modern renderer is worth installing
 			InstallRendererNotice();
 
+			// The Mod Options button joins each view's toolbar as the view is built, which the
+			// game's message server reports, up by now
+			if (isModOptionsWindowInstalled)
+			{
+				InstallModOptionsButton();
+			}
+
 			SC4Preferences* const preferences = sc4Application->GetPreferences();
 			if (preferences == nullptr)
 			{
@@ -265,9 +275,16 @@ namespace optionsapi
 			// the one left over
 			ReleaseGraphicsRules();
 			UninstallRendererNotice();
+			UninstallModOptionsButton();
 			UninstallBorderlessWindow();
 			return true;
 		}
+
+	private:
+		//// State
+
+		/** Whether the Mod Options window is there for the toolbar button to open. */
+		bool isModOptionsWindowInstalled = false;
 	};
 }
 

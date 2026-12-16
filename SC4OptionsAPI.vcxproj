@@ -134,6 +134,8 @@
     <ClCompile Include="src\LaunchOptions.cpp" />
     <ClCompile Include="src\LiveScreen.cpp" />
     <ClCompile Include="src\Logger.cpp" />
+    <ClCompile Include="src\ModOptionsButton.cpp" />
+    <ClCompile Include="src\ModOptionsWindow.cpp" />
     <ClCompile Include="src\OptionGroups.cpp" />
     <ClCompile Include="src\OptionSteps.cpp" />
     <ClCompile Include="src\PlayOptions.cpp" />
@@ -185,6 +187,8 @@
     <ClInclude Include="src\LaunchOptions.h" />
     <ClInclude Include="src\LiveScreen.h" />
     <ClInclude Include="src\Logger.h" />
+    <ClInclude Include="src\ModOptionsButton.h" />
+    <ClInclude Include="src\ModOptionsWindow.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />
     <ClInclude Include="src\PlayOptions.h" />

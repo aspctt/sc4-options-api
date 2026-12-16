@@ -68,4 +68,11 @@ namespace optionsapi
 	 * service is missing or the script did not build.
 	 */
 	cIGZWin* CreateWindowFromUIScript(uint32_t instance, uint32_t rootId);
+
+	/**
+	 * Builds the window tree of one of the plugin's scripts inside an existing window, such as
+	 * one of the game's toolbars, and returns its root as CreateWindowFromUIScript does. The
+	 * parent holds the new window from then on and destroys it with itself.
+	 */
+	cIGZWin* CreateChildWindowFromUIScript(uint32_t instance, uint32_t rootId, cIGZWin* parent);
 }
