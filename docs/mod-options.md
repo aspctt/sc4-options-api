@@ -806,7 +806,11 @@ The game reruns its DLL loader on any file name change at the top of either Plug
 watcher's thread: it skips DLLs already loaded, reads `[Admin] Enabled` again for the others and
 loads every one it now allows. In-place writes do not wake it (`existing-mods-check.md`: watchers
 started in PreAppInit `0x453240`, stopped in the app's PreAppShutdown `0x4498C0`, loader
-`0x451260`). Other mods change names there during play (DoE creates
+`0x451260`). Seen in game on 2026-12-16 with the probe DLLs in `tools/watcher-probe/`: an
+`Enabled=true` written in place, a file grown in place and one shrunk in place loaded nothing; a
+new file created 6 seconds later loaded the switched-on probe within 6 ms, on another thread, at
+framework state 7; and a file created in PostAppShutdown, with a second probe switched on in
+place, loaded nothing in the 3 seconds after. Other mods change names there during play (DoE creates
 `DepartmentEfficiency.told.txt` beside its DLL, `Plugin.cpp:251`), so the loader may run at any
 moment. Hence two holds: nothing is created, renamed or deleted in a Plugins folder while the game
 runs, and the **loader ini** (`<path without its last extension>.ini`) of a DLL the game has not
@@ -878,7 +882,12 @@ recovery and no file touched. That includes the log: opening it empties `SC4Opti
 creates it in a Plugins folder (`Logger.cpp:101`), so a late load writes nothing at all.
 
 **VirtualStore.** The 641 exe has no manifest, so writes under Program Files can land in
-`%LOCALAPPDATA%\VirtualStore` (`channel-sweep.md` 7; only the token was tested). A twin there with
+`%LOCALAPPDATA%\VirtualStore` (`channel-sweep.md` 7). Seen on 2026-12-16 with
+`tools/watcher-probe/VirtualStoreTest.cpp`, a 32-bit program without a manifest: virtualization
+was on, an in-place write of an existing file under Program Files (x86) went to a copy in the
+VirtualStore, as did a new file, `GetFinalPathNameByHandleW` named the copy, and a watch on the
+real folder fired for neither, so under Program Files these writes do not wake the game's
+watcher at all. A twin there with
 `TokenVirtualizationEnabled` set, or a `\VirtualStore\` final path after a write, is kept, as the
 game and every mod read it: "Saved for the game only. Windows keeps this change in <twin path>;
 Notepad and sc4pac see the old file." **Access denied** makes the rows read-only: "X.ini cannot be
@@ -1310,7 +1319,8 @@ game-folder cases of steps 5 and 8) asks the user first and puts the files back 
    file created in our PostAppShutdown loads nothing. Restore: the probe and its ini removed.
    Outside the game: a manifest-less 32-bit program writing under Program Files (x86) sees
    `\VirtualStore\` from `GetFinalPathNameByHandleW`, and whether its first write, which creates
-   the twin, fires a change notification on the real folder (`check/watch.py`, G28).
+   the twin, fires a change notification on the real folder (`check/watch.py`, G28). Done on
+   2026-12-16, every expectation met (6.3); the timeline is kept in `logs/`.
 4. **`IniDocument`, `Declarations`, `PendingWrites` and the helper in `tests/`**, both compilers:
    every rule of 6.2, 4.5 and 4.6, the merging of 6.3, Flags, `WhenMissingKey`, the `DllSha256`
    check on a dummy file; the helper's reader and the plugin's give the same values on every case
@@ -1424,10 +1434,9 @@ game through temporary cheats; its report is
 3. **Department of Efficiency's author:** offer the API (live changes; once buttons exist, one for
    its window), say our Play Options hides its button (`channel-sweep.md` 6), and ask for a version
    resource, which would replace the `DllSha256` list and its read-only pages after each update.
-4. **In-game facts still open:** shrinking in place, a redirected VirtualStore write (and GOG's
-   exe), whether the write that creates a VirtualStore twin fires the game's watcher, and how the
-   watcher behaves under Wine or Proton (both harmless given the hold, G28); failed loads in the COM
-   library list; RGBA icon blending on the city bar; sc4pac
+4. **In-game facts still open:** whether GOG's exe asks for elevation, which turns virtualization
+   off; how the watcher behaves under Wine or Proton (harmless given the hold, G28); failed loads
+   in the COM library list; RGBA icon blending on the city bar; sc4pac
    symbolic links; what a city loses without each needed mod.
 5. **Tutorials:** ignore the button and the `ModOptions` cheat during a city tutorial (proposed),
    or open the window?

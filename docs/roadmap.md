@@ -257,7 +257,10 @@ The design is in [mod-options.md](mod-options.md), its research in
       mod offers its settings without code
 - [ ] Values stay in each mod's own ini, edited in place. Nothing is created,
       renamed or switched back on in a Plugins folder while the game runs,
-      since the game watches both folders and loads new DLLs at once
+      since the game watches both folders and loads new DLLs at once (2026-12-16:
+      the watcher checked in game with probe DLLs, in-place edits load nothing, a
+      new file loads a switched-on DLL mid-session, a file made at shutdown loads
+      nothing; under Program Files writes go to the VirtualStore unseen by it)
 - [ ] Built-in entries for Department of Efficiency (whose own button in the
       stock Play Options window 0.2.0 hides), SC4AutoSave, SCD3D11,
       SC4RenderServices and SC4QueryUIHooks
