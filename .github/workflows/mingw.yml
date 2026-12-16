@@ -1,4 +1,5 @@
-# Builds SC4OptionsAPI.dll on Linux with MinGW-w64, through tools/build-mingw.sh.
+# Builds SC4OptionsAPI.dll on Linux with MinGW-w64, through tools/build-mingw.sh, and the
+# unit tests through tools/test-mingw.sh.
 #
 # The release is built with Visual Studio on Windows, whose file system ignores case and
 # whose compiler takes MSVC-only code, so a change can build there and still break the
@@ -40,3 +41,8 @@ jobs:
       # Through bash, since the script is not stored as executable
       - name: Build SC4OptionsAPI.dll
         run: bash tools/build-mingw.sh ${{ matrix.configuration }}
+
+      # The unit tests, built with the same compiler and flags but not run, as Linux cannot
+      # run a Windows program; tests.yml runs them on Windows
+      - name: Build the tests
+        run: bash tools/test-mingw.sh --build-only ${{ matrix.configuration }}

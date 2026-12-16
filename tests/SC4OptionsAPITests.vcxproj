@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    The unit tests in tests/: a console program that runs the pure parts of the
+    plugin (the ini editor, the value rules, declarations, the queue, the file
+    hash) and the helper header, built with the plugin's own compiler settings.
+    Run it through tools/run-tests.ps1, which builds it and passes its exit code on.
+
+    It is not in SC4OptionsAPI.sln, so the release build and
+    tools/package-release.ps1 never build it. Its program lands beside the
+    plugin's DLL in Release\ or Debug\, and its intermediates in obj\tests\.
+  -->
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{5255DB38-24E0-4715-9B78-D7277F921EC1}</ProjectGuid>
+    <RootNamespace>SC4OptionsAPITests</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <!--
+    32-bit like the plugin, so the code under test is compiled for the same
+    sizes: size_t, pointers and the layout of every structure.
+  -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <!--
+    Paths from the project's own folder rather than the solution's, as the
+    project is built on its own and $(SolutionDir) is then not set.
+  -->
+  <PropertyGroup>
+    <TargetName>SC4OptionsAPITests</TargetName>
+    <OutDir>$(ProjectDir)..\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\obj\tests\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <!--
+    Warnings: the same set as SC4OptionsAPI.vcxproj, which explains each one, so
+    code that passes here builds in the plugin too.
+  -->
+  <PropertyGroup Label="Warnings">
+    <OptionsApiExtraWarnings>/w44242 /w44254 /w44365 /w44826 /w45219 /w44263 /w44264 /w44265 /w44266 /w44062 /w44287 /w44296 /w44388</OptionsApiExtraWarnings>
+  </PropertyGroup>
+  <!--
+    The C runtime linked statically, as in the plugin, so the program runs on a
+    machine without the Visual C++ Redistributable, such as a fresh CI runner.
+    bcrypt.lib for FileHash.cpp's SHA-256.
+  -->
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <ConformanceMode>true</ConformanceMode>
+      <TreatAngleIncludeAsExternal>true</TreatAngleIncludeAsExternal>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <AdditionalOptions>$(OptionsApiExtraWarnings) %(AdditionalOptions)</AdditionalOptions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;WIN32_LEAN_AND_MEAN;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\vendor\include;$(ProjectDir)..\include;$(ProjectDir)..\src;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <Optimization>Disabled</Optimization>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <ConformanceMode>true</ConformanceMode>
+      <TreatAngleIncludeAsExternal>true</TreatAngleIncludeAsExternal>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <AdditionalOptions>$(OptionsApiExtraWarnings) %(AdditionalOptions)</AdditionalOptions>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;WIN32_LEAN_AND_MEAN;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\vendor\include;$(ProjectDir)..\include;$(ProjectDir)..\src;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <Optimization>MaxSpeed</Optimization>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="DeclarationsTests.cpp" />
+    <ClCompile Include="FileHashTests.cpp" />
+    <ClCompile Include="HelperParityTests.cpp" />
+    <ClCompile Include="HelperSwitchTests.cpp" />
+    <ClCompile Include="IniDocumentTests.cpp" />
+    <ClCompile Include="PendingWritesTests.cpp" />
+    <ClCompile Include="SettingValuesTests.cpp" />
+    <ClCompile Include="TestHarness.cpp" />
+    <ClCompile Include="TestMain.cpp" />
+  </ItemGroup>
+  <!--
+    The helper promises C++17 to the mods that include it, so one file includes
+    it under that standard alone.
+  -->
+  <ItemGroup>
+    <ClCompile Include="HelperCompileCheck17.cpp">
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+  </ItemGroup>
+  <!--
+    The plugin's sources under test, compiled again here with the test build's
+    own settings.
+  -->
+  <ItemGroup>
+    <ClCompile Include="..\src\Declarations.cpp" />
+    <ClCompile Include="..\src\FileHash.cpp" />
+    <ClCompile Include="..\src\IniDocument.cpp" />
+    <ClCompile Include="..\src\ModOptionsPage.cpp" />
+    <ClCompile Include="..\src\PendingWrites.cpp" />
+    <ClCompile Include="..\src\SettingValues.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="TestHarness.h" />
+    <ClInclude Include="..\src\Declarations.h" />
+    <ClInclude Include="..\src\FileHash.h" />
+    <ClInclude Include="..\src\IniDocument.h" />
+    <ClInclude Include="..\src\ModOptionsLayout.h" />
+    <ClInclude Include="..\src\ModOptionsPage.h" />
+    <ClInclude Include="..\src\PendingWrites.h" />
+    <ClInclude Include="..\src\SettingValues.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -1,0 +1,45 @@
+# Builds the unit tests in tests/ with Visual Studio and runs them, through
+# tools/run-tests.ps1.
+#
+# The tests cover the plugin's pure parts, the ini editor above all, which writes into other
+# mods' files, so a change that breaks one of its rules fails here instead of in someone's
+# Plugins folder. mingw.yml builds the same tests with MinGW on Linux, where they cannot run.
+
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# The tests only read the repository
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.configuration }})
+
+    # Visual Studio 2026, the image the attested build uses, so the tests are compiled by the
+    # same toolset as the released DLL
+    runs-on: windows-2025-vs2026
+
+    # A build and run take a few minutes. The program turns the Debug runtime's message boxes
+    # into text and exits, but should anything still wait on a window nobody can click, the
+    # job fails here rather than running for GitHub's default of six hours.
+    timeout-minutes: 15
+
+    # Release as well, since the optimiser can change what code that is not quite right does
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # The script finds MSBuild through vswhere, builds the test program and exits with its
+      # exit code, so a failed check fails the step
+      - name: Build and run the tests
+        run: pwsh tools/run-tests.ps1 -Configuration ${{ matrix.configuration }}
