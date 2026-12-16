@@ -95,9 +95,9 @@ objectFiles+=("$resource")
 # The one export the game looks up, GZDllGetGZCOMDirector, is marked in the vendored
 # director, and MinGW exports a plain C function under its own name, as Visual Studio
 # does, so no .def file is needed. Statically, so the DLL needs no MinGW runtime DLLs
-# beside it, which neither Windows nor Wine has.
+# beside it, which neither Windows nor Wine has. bcrypt for FileHash.cpp's SHA-256.
 "$compiler" -shared -o "$output/SC4OptionsAPI.dll" "${objectFiles[@]}" \
 	-static -static-libgcc -static-libstdc++ \
-	-luser32 -lversion
+	-luser32 -lversion -lbcrypt
 
 echo "build-mingw: $output/SC4OptionsAPI.dll"

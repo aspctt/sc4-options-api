@@ -91,7 +91,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>version.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -117,13 +117,15 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>version.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\BorderlessWindow.cpp" />
     <ClCompile Include="src\ColourDepth.cpp" />
+    <ClCompile Include="src\Declarations.cpp" />
     <ClCompile Include="src\DropdownLists.cpp" />
+    <ClCompile Include="src\FileHash.cpp" />
     <ClCompile Include="src\GameDialogs.cpp" />
     <ClCompile Include="src\GamePatch.cpp" />
     <ClCompile Include="src\GraphicOptionsWindow.cpp" />
@@ -131,6 +133,7 @@
     <ClCompile Include="src\GraphicsReport.cpp" />
     <ClCompile Include="src\GraphicsRules.cpp" />
     <ClCompile Include="src\ImportPatch.cpp" />
+    <ClCompile Include="src\IniDocument.cpp" />
     <ClCompile Include="src\LaunchOptions.cpp" />
     <ClCompile Include="src\LiveScreen.cpp" />
     <ClCompile Include="src\Logger.cpp" />
@@ -142,6 +145,7 @@
     <ClCompile Include="src\ModOptionsWindow.cpp" />
     <ClCompile Include="src\OptionGroups.cpp" />
     <ClCompile Include="src\OptionSteps.cpp" />
+    <ClCompile Include="src\PendingWrites.cpp" />
     <ClCompile Include="src\PlayOptions.cpp" />
     <ClCompile Include="src\PlayOptionsWindow.cpp" />
     <ClCompile Include="src\OptionsAPIDirector.cpp" />
@@ -152,6 +156,7 @@
     <ClCompile Include="src\RendererNotice.cpp" />
     <ClCompile Include="src\SC4Version.cpp" />
     <ClCompile Include="src\ScreenOptions.cpp" />
+    <ClCompile Include="src\SettingValues.cpp" />
     <ClCompile Include="src\Settings.cpp" />
     <ClCompile Include="src\SliderSteps.cpp" />
     <ClCompile Include="src\UIScripts.cpp" />
@@ -179,7 +184,9 @@
     <ClInclude Include="include\OptionsAPIScreen.h" />
     <ClInclude Include="src\BorderlessWindow.h" />
     <ClInclude Include="src\ColourDepth.h" />
+    <ClInclude Include="src\Declarations.h" />
     <ClInclude Include="src\DropdownLists.h" />
+    <ClInclude Include="src\FileHash.h" />
     <ClInclude Include="src\GameDialogs.h" />
     <ClInclude Include="src\GamePatch.h" />
     <ClInclude Include="src\GraphicOptionsWindow.h" />
@@ -188,6 +195,7 @@
     <ClInclude Include="src\GraphicsReport.h" />
     <ClInclude Include="src\GraphicsRules.h" />
     <ClInclude Include="src\ImportPatch.h" />
+    <ClInclude Include="src\IniDocument.h" />
     <ClInclude Include="src\LaunchOptions.h" />
     <ClInclude Include="src\LiveScreen.h" />
     <ClInclude Include="src\Logger.h" />
@@ -200,6 +208,7 @@
     <ClInclude Include="src\ModOptionsWindow.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />
+    <ClInclude Include="src\PendingWrites.h" />
     <ClInclude Include="src\PlayOptions.h" />
     <ClInclude Include="src\PlayOptionsWindow.h" />
     <ClInclude Include="src\PreferencesFile.h" />
@@ -209,6 +218,7 @@
     <ClInclude Include="src\RendererNotice.h" />
     <ClInclude Include="src\SC4Version.h" />
     <ClInclude Include="src\ScreenOptions.h" />
+    <ClInclude Include="src\SettingValues.h" />
     <ClInclude Include="src\Settings.h" />
     <ClInclude Include="src\SliderSteps.h" />
     <ClInclude Include="src\UIScripts.h" />
