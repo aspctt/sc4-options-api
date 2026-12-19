@@ -61,7 +61,7 @@ are skipped and a crash goes to Windows unless you change them there.
 | Graphics settings without the `.sgr` files | Working |
 | New Graphic Options menu | Working |
 | Play Options menu | Working |
-| Mod options menu and API | Next |
+| Mod options menu and API | In progress |
 
 The plan is in [docs/roadmap.md](docs/roadmap.md), and what is known about how the
 game handles its options is in [docs/graphics-options.md](docs/graphics-options.md)

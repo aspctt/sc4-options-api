@@ -324,7 +324,7 @@ Measured with MSVC and GCC in all four pairings (`gzcom-services.md` 3.2 to 3.5)
 | Loads after the mod | The class exists from PreFrameWorkInit on, whatever the order (`gzcom-services.md` 1.1, 2.5). Earlier calls are outside the contract: in `OnStart` the class is there only when ours loaded first, and the helper never asks there |
 | Older than the header | It reads `min(size, its own)` of each struct. A row of an unknown kind or with `MinimumLevel` above its level shows read-only, "Needs a newer SC4 Options API"; a header `MinimumLevel` above it lists the mod without settings |
 | Newer | It answers `GZIID_cIOptionsAPIMods` forever, takes zero for what a smaller struct lacks, never moves an old field; a mod wanting `cIOptionsAPIMods2` falls back to level 1 when `QueryInterface` fails |
-| Two copies of the plugin; game other than 641 | The first claim at equal version wins (`gzcom-services.md` 1.1); without 641 registrations are kept and no window shows |
+| Two copies of the plugin; game other than 641 | Both load, as the loader skips only a path it has already (seen in game, 2026-12-19, with a probe in both folders). The first claim at equal version wins (`gzcom-services.md` 1.1); only the first copy to start runs Mod Options (a named object per process), and each lists the other without a switch: "Another copy of SC4 Options API is installed here. Keep one: two copies change the same settings." Without 641 registrations are kept and no window shows |
 
 ### 3.4 Threads, timing and lifetime
 
@@ -726,8 +726,12 @@ say "Takes effect at the next start". `BuildDeclaration()` gives the text to shi
 | `src/Declarations.cpp/.h`, `SettingValues.cpp/.h`, `IniDocument.cpp/.h` | Parser and validator of section 4; the value rules of 2.3 and 4.5; the line editor of 6.2 on bytes in memory, with the game's own `[Admin] Enabled` reading. All pure |
 | `src/FileHash.cpp/.h` | SHA-256 through CNG, for `DllSha256` |
 | `src/BuiltInDeclarations.cpp/.h` | The compatibility set and our own entry as text (6.4); the needed-by table (6.5) |
-| `src/IniFiles.cpp/.h`, `PendingWrites.cpp/.h` | Reading, in-place writing with its journal, read back, backups, VirtualStore; the queue, its merging (pure), flush and crash recovery (6.3) |
-| `src/PluginDlls.cpp/.h`, `LaunchSwitches.cpp/.h` | Both folders' DLLs, deduplicated; the COM library list, version resources, SHA-256 where asked, `[Admin] Enabled` (6.5); declared switches |
+| `src/WindowsText.cpp/.h` | UTF-8 to and from UTF-16 and ANSI, the game's UTF-8 path texts, path names compared as NTFS does, Windows errors in words |
+| `src/IniFiles.cpp/.h`, `WriteJournal.cpp/.h` | Reading whole files, in-place writing with backups, the journal and read back, creating, VirtualStore, the plugin's own files replaced whole; the journal's record and the torn-write decision (pure) (6.2, 6.3) |
+| `src/PendingWrites.cpp/.h`, `QueueStore.cpp/.h` | The queue and its merging (pure); Pending.ini, applying it at the start and the close, recovery, LastClose.ini (6.3) |
+| `src/ModSwitches.cpp/.h` | What switching a DLL writes and when, its state at the next start, the start's split (pure, 6.5) |
+| `src/PluginDlls.cpp/.h`, `PluginNames.cpp/.h`, `LaunchSwitches.cpp/.h` | Both folders and the plugin's own folder from the game; both folders' DLLs, the COM library list, version resources, `[Admin] Enabled` (6.5); their names, order and facts line (pure); declared switches |
+| `src/ModOptionsSession.cpp/.h` | What the director's hooks and the window share for the session: the folders, the writer and queue, what the start recovered, the DLLs the session started with |
 | `src/ModOptionsScript.cpp/.h`, `ModOptionsPage.cpp/.h` | The window's UI script, generated at start from IDs and coordinates only; a page as display lines (pure) |
 | `src/ModOptionsWindow.cpp/.h`, `ModOptionsButton.cpp/.h` | The window procedure; the toolbar button |
 | `tests/` | The pure modules' cases, the helper's reader against the plugin's and its switch match against the game's, built with MSVC (`tools/run-tests.ps1`) and MinGW (`tools/test-mingw.sh`); `--corpus <folder>` also runs both readers over every ini in a folder |
@@ -863,6 +867,15 @@ for it: the `_sc4pacnew` value, else `WhenMissing`.
   source as it is now. Writes follow 6.2. A failed item stays queued and is reported at the next
   start.
 - **AbortiveQuit** writes nothing: nothing shows the watchers are stopped on that path.
+- **What the close found** that the player must hear (a dropped item, a write that went to the
+  VirtualStore, a problem) is kept in `<user folder>\SC4OptionsAPI\LastClose.ini` for the next
+  start's Options API page, which reads and deletes it.
+- **A Pending.ini that cannot be read now** (in use, access denied) stays where it is and the
+  session keeps the queue read-only: nothing is switched or queued until the next start reads
+  it, as a change waiting in it could undo the player's. One that is not a queue this plugin
+  wrote is set aside as `Pending.unreadable.ini`.
+- **Whatever remains queued after a session** is tried at the next start, after a crash as
+  after a close whose writes failed, under the start's rule below.
 
 **Torn writes** (G6). Before every in-place write and every creation,
 `<user folder>\SC4OptionsAPI\Writing.ini` records the target and the length and SHA-256 of the
@@ -871,7 +884,22 @@ matched, and a queued item leaves the queue only then. A record found at the nex
 the process died mid-write: a target holding the intended bytes is kept; an edited file is put
 back from its `.previous` backup, in place, and the Options API page says "X.ini was being saved
 when the game stopped. SC4 Options API put back the version from before."; a creation is written
-again in place from its item, still queued, under the same record.
+again in place from its item, still queued, under the same record. Both recovery writes first copy
+what the file holds to `Backups\<Game|User>\X.torn.ini`. A creation's file that is not the start
+of the bytes built again from its item, or is longer than the record says, was put there since
+(the player renamed `X_sc4pacnew.ini` over it, say): it is kept, the record goes, and the queued
+change is made in it in place. A target that cannot be read now (in use, access denied) keeps
+its record for the next start. While `Writing.ini` holds a record, nothing else is written,
+neither at Accept nor at the close ("an earlier save is not finished"), so a kept record is never
+replaced by another write's; the Options API page then says the waiting changes are tried again
+at the next start.
+
+**Seen in game on 2026-12-19** (plan step 5, Debug build with the launch switch
+`-OptionsAPITearWrite`, which ends the process halfway through the next ini write): the probe's
+loader ini was left half new, half old, with the record and its `.previous` backup; the next
+start copied it to `.torn.ini`, put the backup back before the loader read it, removed the record
+and loaded the probe. A launch switch rather than an environment variable, as `run-sc4.ps1`
+starts the game through `steam://run`, which passes no environment.
 
 **After a crash** with items still queued, our next OnStart applies them: it runs inside the
 loader at state 1, before PreAppInit starts the watchers. Not applied there is any `Enabled=true`
@@ -882,13 +910,17 @@ its file before our OnStart (in its constructor or `OnStart`, as Query UI Hooks 
 session on the old values and gets the recovered file at the next start; one that reads later
 (SC4AutoSave, in PostAppInit) gets it now (G8). The Options API page says "3 changes from the last
 session were saved at this start. Mods that started before SC4 Options API use them from the next
-start."
+start." Seen in game on 2026-12-19: after a kill, the start created a probe's loader ini before
+the loader reached the user folder, so that probe stayed out of the session, and held another
+probe's `Enabled=true`, as our OnStart runs before the COM lists the user folder's DLLs; the
+close wrote it.
 
 **Loaded while the game runs** (G14). A player who drops our DLL into Plugins during play makes
 the watcher load it, on the watcher's thread. The game asks `EnumClassObjects` before `OnStart`
 (`gzcom-services.md` 1.1), and 0.2.0's director claims its classes there, the DirectX slot
-included (`OptionsAPIDirector.cpp:107-116`), so both check `cIGZFrameWork::GetState()` first, as
-Query UI Hooks does (`QueryUIHooksDllDirector.cpp:177-190`): above `kStatePreFrameWorkInit` (1)
+included (`OptionsAPIDirector.cpp:107-116`), so both check `cIGZFrameWork::GetState()` first
+(Query UI Hooks claims nothing in `EnumClassObjects` on another game version the same way,
+`QueryUIHooksDllDirector.cpp:177-190`, but checks no state): above `kStatePreFrameWorkInit` (1)
 `EnumClassObjects` claims nothing and `OnStart` stays inert for the session, with no hooks, no
 recovery and no file touched. That includes the log: opening it empties `SC4OptionsAPI.log`, or
 creates it in a Plugins folder (`Logger.cpp:101`), so a late load writes nothing at all.
@@ -1022,14 +1054,23 @@ or CPU settings (decision 5).
 
 **Finding DLLs.** Every `*.dll` at the top of `cISC4App::GetPluginDirectory` (slot `0xDC`) and
 `GetUserPluginDirectory` (`0xEC`), as the loader lists them (`gzcom-services.md` 2.2), by full path,
-rescanned at each opening ("(added after the game started)"), ours left out. When both resolve to
+rescanned at each opening (" (new)" for one added since the start, its page saying so in full),
+ours left out by file identity (volume and file index), not by path text: the game keeps
+`-UserDir` as typed. The game hands out these paths in UTF-8 (its own code page 8: `0x5F9D70`
+stores the user folder so, the listing and the COM loader convert to and from it), and the
+folder getters' `bool` is whatever the string's `FromChar` leaves, which they tail-call, so only
+the texts are read. When both resolve to
 one folder (compared through `GetFinalPathNameByHandleW` on each, which also sees through links),
 it is read once (G12). For each DLL: its version resource (`OriginalFilename`, numeric
 `FILEVERSION`; none for NAM, SC4SIM, `memo.*` and DoE, `channel-sweep.md` 8), and whether its path
 is in the game COM's library list (`cIGZCOM::EnumerateLibraries`, the array version at slot `0x34`,
 as `GraphicsOptionsGuard.cpp` reads it), which the loader checks before loading a path again
-(`0x87C081`). An entry without a module could not start; whether `discord_game_sdk.dll`, which
-sc4pac puts in Plugins, shows so is *unverified* (`channel-sweep.md` 2b).
+(`0x87C081`). Seen in game on 2026-12-19 with probe DLLs: the list keeps every DLL the loader
+tried, a failed load included, and only a GZCOM plugin it started has a module. A DLL whose
+`DllMain` refuses is freed, and shows "(did not load)"; a DLL without a director stays in the
+process and runs from its `DllMain` (SC4Fix does), so a listed DLL the process still holds counts
+as running. Whether `discord_game_sdk.dll`, which sc4pac puts in Plugins, behaves so is
+*unverified* (`channel-sweep.md` 2b).
 
 **Reading `Enabled` the game's way** (`existing-mods.md` 4): `<path without its last
 extension>.ini`; the first `[Admin]`, without case, untrimmed inside; the first `Enabled`, trimmed;
@@ -1050,7 +1091,10 @@ simply not made (6.3, merging). A missing `[Admin]` is appended at the end, neve
 order mark right before `[Admin]` on line 1 is refused: "X.ini starts with a byte order mark right
 before [Admin], so the game cannot see that section. Save it without the mark to switch the mod
 here." The same name in both folders lists both, "(game folder)" and "(your folder)", each page
-saying "The same DLL is in both Plugins folders. Keep one." (whether both load is *unverified*).
+saying "The same DLL is in both Plugins folders. Keep one.", with a warn in the log; both load
+(seen in game on 2026-12-19). A switch off whose `_sc4pacnew` copy cannot be used (unreadable, or
+a byte order mark hiding its `[Admin]`) or is gone by the close creates the bare `[Admin]` file
+instead, so the player's switch is never lost.
 
 **Mods others need.** Unticking one opens the notice box, "<Name> is needed by other mods: <reason>.
 They may stop working while it is off.", with "Turn Off" and "Keep On". The reason is `NeededBy`,
@@ -1104,6 +1148,7 @@ panel (0,0,760,556)             GZWinGen, image {46a006b0,144161ee}
  left box (12,38,232,510)       GZWinBMP 220x472, notify=yes
    background (6,6,214,466)     GZWinFlatRect, fill (237,243,240), edge (63,73,103)
    selection (8,y,194,y+22)     GZWinFlatRect, pale fill (200,215,235), moved to the row
+   separator (12,y+11,190,y+12) GZWinFlatRect in the text colour, moved to its row (7.3)
    20 rows, y = 10 + 22 i       i = 0..19, the last ends at 450
      checkbox (10,y+3,26,y+19)  GZWinBtn radiocheck, {46a006b0,14416244}
      name (30,y+2,192,y+20)     GZWinText GenBodyMedium, forecolor=(63,73,103), ignores the mouse
@@ -1140,12 +1185,15 @@ dropdown opens near screen y 420 at 800x600, leaving eight rows before its list 
 - **Pooled rows, not a `GZWinListBox`** (`controls.md` 0): list rows are text only, and decision 3
   puts a checkbox on each. Fallback: `GZWinGrid` with checkbox cells, as Audio Options' playlist.
 - **Entries:** "Options API" first, without a checkbox, selected at a session's first opening
-  (later openings return to the last mod shown); then every other DLL of 6.5 by display name
-  ignoring case, with and without settings mixed. The checkbox shows what the next start does; a
+  (later openings return to the last mod shown); then the DLLs SC4 Options API knows settings
+  for, by display name ignoring case; a separator line; then every other DLL of 6.5 the same
+  way (user, 2026-12-19). The separator takes a row of its own and shows only when both sides
+  have an entry; until step 6 gives pages settings, it sits right under "Options API". The checkbox shows what the next start does; a
   click flips it (with the notice for needed mods), a click on the name selects. Mouse and wheel
   only in version 1 (2.2).
 - **Marks, in words** after the name: "(off)" (not running, off at the next start), "(off at next
-  start)", "(on at next start)", "(did not load)", " *" unsaved edits, " !" a failed save. A
+  start)", "(on at next start)", "(did not load)", "(new)" (added since the start), " *" unsaved
+  edits, " !" a failed save. A
   switched-off mod stays listed, marked, until the next start (decision 3). A mod not running now,
   or off at the next start, shows its **grey** label; a mod whose page has a problem (a file that
   cannot be read or written, a version or build SC4 Options API does not know, a declaration left
@@ -1295,6 +1343,10 @@ the log says "Mod Options closed without Accept; 3 changes were dropped." No Tab
 | Queue cannot be saved | Changes needing it are refused: "This change cannot be kept: <reason>." | error |
 | Queued item fails at shutdown; stale (its DLL or `_sc4pacnew` gone); game crashed with a queue | Next start, Options API page: "1 change could not be saved; it is tried again when the game closes." / "1 change for X was dropped: X is no longer installed." / "3 changes from the last session were saved at this start." | warn, kept queued; warn; info |
 | Switching off a needed DLL; same DLL in both folders | The notice box; a page note | info with the choice; warn |
+| A second copy of SC4 Options API | The other copy listed without a switch, its page saying to keep one; only the first copy runs Mod Options | warn naming its path |
+| An earlier write's record still waits (its target could not be read, or putting it back failed) | Nothing is written until the next start repairs it; the Options API page names the file and its backup, and says the waiting changes are tried at the next start | warn, error |
+| Pending.ini cannot be read now | Every switch refused this session: "Pending.ini could not be read at this start, so no mod can be switched here until the next start..." | warn |
+| Something at the close the player must hear | Kept in LastClose.ini; the next start's Options API page says it | info |
 
 ## 9. Implementation plan
 
@@ -1349,9 +1401,22 @@ game-folder cases of steps 5 and 8) asks the user first and puts the files back 
    ini gets one at exit, and switched on again gets `Enabled=true` in it, never a deletion; off and
    on in one session leaves no queued item; kill the game after Accept with a queued creation and
    `Enabled=true`: the next log shows the creation applied and `Enabled=true` queued again; a
-   Debug build's `SC4OPTIONSAPI_TEAR_WRITE` environment variable ends the process halfway through
-   a write: the next start puts `.previous` back; failed loads in the COM list. With the user's
-   approval for the game's own Plugins: the same DLL in both folders. Restore as above.
+   Debug build's launch switch `-OptionsAPITearWrite` ends the process halfway through a write:
+   the next start puts `.previous` back; failed loads in the COM list. With the user's approval
+   for the game's own Plugins: the same DLL in both folders. Restore as above.
+   Done on 2026-12-19: the I/O behind the pure parts (`IniFiles`, `WriteJournal`, `QueueStore`,
+   `ModSwitches`, `PluginDlls`, `ModOptionsSession`) and the real mod list, reviewed by five
+   reviewers with adversarial verification (34 findings, all fixed, then checked one by one),
+   about 5,200 cases under both compilers. In game, six runs with probe DLLs in the test Plugins
+   (`tools/watcher-probe/Step5-Plugins.ps1` stages and restores them; the checklist is
+   `work/step5-ingame-checklist.md`), every expectation met: switches written at Accept for
+   loaded DLLs and queued for the others, merges that leave nothing, creations and in-place
+   writes at the close, the start's split after a kill, the torn write put back, the needed-mod
+   notice, both copies of one DLL listed and loaded. Found on the way and fixed: a DLL without a
+   director (SC4Fix) showed "(did not load)" though it runs (6.5); Escape on the notice kept the
+   mod on but left its box drawn unticked. Added at the user's request: the separator between
+   mods with settings and without (7.3). The game's path texts turned out to be UTF-8, which also
+   fixed 0.2.0's preferences for a user folder with letters outside English.
 6. **Registry, built-in entries, Checkbox, Number, Choice, Flags**, Accept, Cancel, Default
    Settings. *In game*, with the user's approval, on the SC4AutoSave in the game's own Plugins
    (its ini copied first): the interval changes one line (against `.previous`); with its ini moved
@@ -1453,9 +1518,9 @@ game through temporary cheats; its report is
    its window), say our Play Options hides its button (`channel-sweep.md` 6), and ask for a version
    resource, which would replace the `DllSha256` list and its read-only pages after each update.
 4. **In-game facts still open:** whether GOG's exe asks for elevation, which turns virtualization
-   off; how the watcher behaves under Wine or Proton (harmless given the hold, G28); failed loads
-   in the COM library list; RGBA icon blending on the city bar; sc4pac
-   symbolic links; what a city loses without each needed mod.
+   off; how the watcher behaves under Wine or Proton (harmless given the hold, G28); RGBA icon
+   blending on the city bar; sc4pac symbolic links; what a city loses without each needed mod.
+   (Failed loads in the COM library list: answered in 6.5, 2026-12-19.)
 5. **Tutorials:** ignore the button and the `ModOptions` cheat during a city tutorial (proposed),
    or open the window?
 6. **Version ranges:** which Render Services release added its 14 themes; SC4AutoSave before 1.2

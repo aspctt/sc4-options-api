@@ -248,7 +248,10 @@ The design is in [mod-options.md](mod-options.md), its research in
       right, and "Options API" first with the plugin's own settings (2026-12-16:
       generated at start with both pools of rows and every kind of control, filled
       with made-up mods, verified in game: scrolling, the wheel, fields, Escape,
-      shortened names and the colours. It builds in about 16 ms)
+      shortened names and the colours. It builds in about 16 ms. 2026-12-19: the
+      list shows every real DLL with its checkbox, marks and colours, mods without
+      known settings below a separator, and a notice before switching off a DLL
+      other mods need, verified in game)
 - [ ] A public GZCOM interface, `include/OptionsAPIMods.h`, through which a mod
       declares its settings and hears accepted changes, so it can apply them
       without a restart: checkboxes, radio buttons and dropdowns, sliders and
@@ -263,7 +266,11 @@ The design is in [mod-options.md](mod-options.md), its research in
       since the game watches both folders and loads new DLLs at once (2026-12-16:
       the watcher checked in game with probe DLLs, in-place edits load nothing, a
       new file loads a switched-on DLL mid-session, a file made at shutdown loads
-      nothing; under Program Files writes go to the VirtualStore unseen by it)
+      nothing; under Program Files writes go to the VirtualStore unseen by it.
+      2026-12-19: switches are written at Accept for running DLLs and saved when
+      the game closes for the others, with backups, a write journal and recovery
+      at the next start after a crash, verified in game with a write cut off
+      halfway)
 - [ ] Built-in entries for Department of Efficiency (whose own button in the
       stock Play Options window 0.2.0 hides), SC4AutoSave, SCD3D11,
       SC4RenderServices and SC4QueryUIHooks
