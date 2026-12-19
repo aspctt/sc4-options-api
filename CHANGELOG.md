@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Graphic and play settings are saved again when the user folder's path holds letters outside English, such as `C:\Users\Jürgen`, and SimCity 4.cfg is read again from such a folder at the start
+- Settings no longer fail to save on the few setups where a value the game hands back happened to read as a failure
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

@@ -23,6 +23,7 @@
 #include "GamePatch.h"
 #include "Logger.h"
 #include "SC4Version.h"
+#include "WindowsText.h"
 
 #include <cIGZApp.h>
 #include <cIGZFrameWork.h>
@@ -80,10 +81,15 @@ namespace optionsapi
 
 	namespace
 	{
-		/** Whether a file is there to read. */
+		/**
+		 * Whether a file is there to read, at a path the game gave. The game keeps paths in
+		 * UTF-8 (WindowsText.h, GameTextToUtf8), so an ANSI call would miss a cfg in a user
+		 * folder with letters outside ASCII, and the reload would be skipped as though there
+		 * were none; the wide call reads the path as the game does.
+		 */
 		bool IsFilePresent(char const* path)
 		{
-			DWORD const attributes = GetFileAttributesA(path);
+			DWORD const attributes = GetFileAttributesW(WidenUtf8(GameTextToUtf8(path)).c_str());
 			return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
 		}
 	}
