@@ -25,8 +25,11 @@
  * toolbar (ModOptionsButton.h), since the game has no window of its own to replace.
  *
  * The window shows any number of mods and settings through two pools of rows, the mod list on
- * the left and the chosen mod's page on the right, laid out for an 800x600 screen. Until it
- * reads real mods, made-up ones fill it (ModOptionsSamples.h) and nothing is saved.
+ * the left and the chosen mod's page on the right, laid out for an 800x600 screen. The list
+ * holds SC4 Options API's own entry and every DLL in both Plugins folders, read afresh at each
+ * opening, each with a checkbox that switches it on or off for the next start
+ * (docs/mod-options.md 6.5 and 7.3). Everything it saves goes through the session
+ * (ModOptionsSession.h): written at Accept, or queued for the game's close.
  */
 namespace optionsapi
 {

@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!--
-    The unit tests in tests/: a console program that runs the pure parts of the
-    plugin (the ini editor, the value rules, declarations, the queue, the file
-    hash) and the helper header, built with the plugin's own compiler settings.
-    Run it through tools/run-tests.ps1, which builds it and passes its exit code on.
+    The unit tests in tests/: a console program that runs the parts of the
+    plugin that make no game calls (the ini editor, the value rules, declarations,
+    the queue, the file hash, the mod switches, the plugin list's names and order,
+    and the files on disk behind them, written only under a temporary folder) and
+    the helper header, built with the plugin's own compiler settings. Run it
+    through tools/run-tests.ps1, which builds it and passes its exit code on.
 
     It is not in SC4OptionsAPI.sln, so the release build and
     tools/package-release.ps1 never build it. Its program lands beside the
@@ -123,10 +125,17 @@
     <ClCompile Include="HelperParityTests.cpp" />
     <ClCompile Include="HelperSwitchTests.cpp" />
     <ClCompile Include="IniDocumentTests.cpp" />
+    <ClCompile Include="IniFilesTests.cpp" />
+    <ClCompile Include="ModOptionsPageTests.cpp" />
+    <ClCompile Include="ModSwitchesTests.cpp" />
     <ClCompile Include="PendingWritesTests.cpp" />
+    <ClCompile Include="PluginNamesTests.cpp" />
+    <ClCompile Include="QueueStoreTests.cpp" />
     <ClCompile Include="SettingValuesTests.cpp" />
+    <ClCompile Include="TestFiles.cpp" />
     <ClCompile Include="TestHarness.cpp" />
     <ClCompile Include="TestMain.cpp" />
+    <ClCompile Include="WriteJournalTests.cpp" />
   </ItemGroup>
   <!--
     The helper promises C++17 to the mods that include it, so one file includes
@@ -142,22 +151,41 @@
     own settings.
   -->
   <ItemGroup>
+    <ClCompile Include="..\src\BuiltInDeclarations.cpp" />
     <ClCompile Include="..\src\Declarations.cpp" />
     <ClCompile Include="..\src\FileHash.cpp" />
     <ClCompile Include="..\src\IniDocument.cpp" />
+    <ClCompile Include="..\src\IniFiles.cpp" />
+    <ClCompile Include="..\src\Logger.cpp" />
     <ClCompile Include="..\src\ModOptionsPage.cpp" />
+    <ClCompile Include="..\src\ModSwitches.cpp" />
     <ClCompile Include="..\src\PendingWrites.cpp" />
+    <ClCompile Include="..\src\PluginNames.cpp" />
+    <ClCompile Include="..\src\QueueStore.cpp" />
     <ClCompile Include="..\src\SettingValues.cpp" />
+    <ClCompile Include="..\src\WindowsText.cpp" />
+    <ClCompile Include="..\src\WriteJournal.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="TestFiles.h" />
     <ClInclude Include="TestHarness.h" />
+    <ClInclude Include="..\include\OptionsAPIModSettings.h" />
+    <ClInclude Include="..\src\BuiltInDeclarations.h" />
     <ClInclude Include="..\src\Declarations.h" />
     <ClInclude Include="..\src\FileHash.h" />
     <ClInclude Include="..\src\IniDocument.h" />
+    <ClInclude Include="..\src\IniFiles.h" />
+    <ClInclude Include="..\src\Logger.h" />
     <ClInclude Include="..\src\ModOptionsLayout.h" />
     <ClInclude Include="..\src\ModOptionsPage.h" />
+    <ClInclude Include="..\src\ModSwitches.h" />
     <ClInclude Include="..\src\PendingWrites.h" />
+    <ClInclude Include="..\src\PluginDlls.h" />
+    <ClInclude Include="..\src\PluginNames.h" />
+    <ClInclude Include="..\src\QueueStore.h" />
     <ClInclude Include="..\src\SettingValues.h" />
+    <ClInclude Include="..\src\WindowsText.h" />
+    <ClInclude Include="..\src\WriteJournal.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

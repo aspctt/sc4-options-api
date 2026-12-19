@@ -112,6 +112,17 @@ namespace optionsapi
 	void RunDeclarationsTests(TestRun& run);
 	void RunPendingWritesTests(TestRun& run);
 	void RunFileHashTests(TestRun& run);
+	void RunWriteJournalTests(TestRun& run);
+	void RunModSwitchesTests(TestRun& run);
+	void RunModOptionsPageTests(TestRun& run);
+	void RunPluginNamesTests(TestRun& run);
+
+	// The files on disk, run in a fresh folder under the temporary folder that each removes
+	// again: reading, writing in place with backups and the journal, and the plugin's own
+	// files, in tests/IniFilesTests.cpp; Pending.ini, applying the queue and torn-write
+	// recovery, in tests/QueueStoreTests.cpp
+	void RunIniFilesTests(TestRun& run);
+	void RunQueueStoreTests(TestRun& run);
 
 	// The helper's reader against the plugin's, on made-up cases and on every *.ini in a
 	// folder (TestMain.cpp's --corpus), in tests/HelperParityTests.cpp

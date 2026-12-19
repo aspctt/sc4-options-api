@@ -3,9 +3,11 @@
 # Builds the unit tests in tests/ with the MinGW-w64 cross compiler, and runs them where
 # Windows programs run.
 #
-# The same tests tools/run-tests.ps1 builds with Visual Studio: the plugin's pure parts
-# (the ini editor, the value rules, declarations, the queue, the file hash) and the helper
-# header, so code that GCC reads differently from MSVC fails here before it reaches a mod.
+# The same tests tools/run-tests.ps1 builds with Visual Studio: the plugin's parts that make
+# no game calls (the ini editor, the value rules, declarations, the queue, the file hash, the
+# mod switches, the plugin list's names and order, and the files on disk behind them) and the
+# helper header, so code that GCC reads differently from MSVC fails here before it reaches a
+# mod.
 # The compiler is found as tools/build-mingw.sh finds it, and the flags are the same, with
 # -Wextra and -Werror on top: the code under test has nothing vendored, so it is held to
 # no warnings at all, as /WX holds it in Visual Studio.
@@ -92,12 +94,20 @@ flags=("${optimisation[@]}" "${instructions[@]}" "${defines[@]}" "${includes[@]}
 
 # The plugin's sources under test, as listed in the test project
 sources=(
+	"$repository/src/BuiltInDeclarations.cpp"
 	"$repository/src/Declarations.cpp"
 	"$repository/src/FileHash.cpp"
 	"$repository/src/IniDocument.cpp"
+	"$repository/src/IniFiles.cpp"
+	"$repository/src/Logger.cpp"
 	"$repository/src/ModOptionsPage.cpp"
+	"$repository/src/ModSwitches.cpp"
 	"$repository/src/PendingWrites.cpp"
+	"$repository/src/PluginNames.cpp"
+	"$repository/src/QueueStore.cpp"
 	"$repository/src/SettingValues.cpp"
+	"$repository/src/WindowsText.cpp"
+	"$repository/src/WriteJournal.cpp"
 )
 
 mkdir -p "$objects" "$output"

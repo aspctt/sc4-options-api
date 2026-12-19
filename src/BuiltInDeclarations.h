@@ -21,20 +21,25 @@
 
 //// Dependencies
 
-#include "ModOptionsPage.h"
-
-#include <vector>
+#include <string>
+#include <string_view>
 
 /**
- * Made-up mods and settings that fill the Mod Options window until it reads real ones
- * (docs/mod-options.md 9, step 2): enough mods for the list to scroll, every colour a name
- * can have, and one page with every kind of setting, long enough to scroll, so each control
- * can be tried in game. Nothing is saved from them.
+ * What SC4 Options API knows of other mods without their help (docs/mod-options.md 6.4 and
+ * 6.5): for now the DLLs other mods need, so switching one off asks first. Plan step 6 adds
+ * the compatibility set's declarations here.
+ *
+ * Pure: names and text only, so tests/ checks the table.
  */
 namespace optionsapi
 {
 	//// Public API
 
-	/** The made-up mods, "Options API" first. */
-	std::vector<ModEntry> MakeSampleMods(void);
+	/**
+	 * Why other mods need a DLL, as the end of the notice "<Name> is needed by other mods:
+	 * <reason> They may stop working while it is off.", for the DLLs of 6.5's list, matched by
+	 * file name ignoring ASCII case. False for any other DLL. A declaration's own NeededBy
+	 * replaces this once step 6 reads them.
+	 */
+	bool FindNeededByReason(std::string_view dllFileName, std::string& outReason);
 }

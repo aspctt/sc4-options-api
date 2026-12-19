@@ -96,6 +96,9 @@ namespace optionsapi
 	constexpr uint32_t MOD_OPTIONS_PAGE_BOX_ID = 0x04120003;
 	constexpr uint32_t MOD_OPTIONS_LIST_SELECTION_ID = 0x04120006;
 	constexpr uint32_t MOD_OPTIONS_LIST_SCROLLBAR_ID = 0x04120007;
+
+	// The line in the mod list between mods with settings and those without, moved to its row
+	constexpr uint32_t MOD_OPTIONS_LIST_SEPARATOR_ID = 0x04120017;
 	constexpr uint32_t MOD_OPTIONS_MOD_NAME_ID = 0x04120008;
 	constexpr uint32_t MOD_OPTIONS_FACTS_ID = 0x04120009;
 	constexpr uint32_t MOD_OPTIONS_PAGE_NOTICE_ID = 0x0412000A;
@@ -104,6 +107,15 @@ namespace optionsapi
 	constexpr uint32_t MOD_OPTIONS_ACCEPT_ID = 0x04120010;
 	constexpr uint32_t MOD_OPTIONS_CANCEL_ID = 0x04120011;
 	constexpr uint32_t MOD_OPTIONS_DEFAULT_SETTINGS_ID = 0x04120012;
+
+	// The notice box over the middle of the panel, hidden until the window asks a question or
+	// says what an Accept did (docs/mod-options.md 7.2 and 7.5): the box, its text, and its two
+	// buttons, of which a notice with one answer shows only the right-hand one. IDs from the
+	// free part of the fixed controls' range (docs/mod-options.md, appendix).
+	constexpr uint32_t MOD_OPTIONS_NOTICE_ID = 0x04120013;
+	constexpr uint32_t MOD_OPTIONS_NOTICE_TEXT_ID = 0x04120014;
+	constexpr uint32_t MOD_OPTIONS_NOTICE_LEFT_BUTTON_ID = 0x04120015;
+	constexpr uint32_t MOD_OPTIONS_NOTICE_RIGHT_BUTTON_ID = 0x04120016;
 
 	// A hidden, unwrapped label in the page's body font, which measures how wide one line of
 	// text is, to wrap notes and shorten names
@@ -153,6 +165,23 @@ namespace optionsapi
 	constexpr int32_t PAGE_SIDE_TEXT_WIDTH = PAGE_CONTROL_RIGHT - PAGE_CONTROL_LEFT - 20;
 	constexpr int32_t PAGE_HEADING_WIDTH = PAGE_CONTROL_RIGHT - PAGE_LABEL_LEFT;
 	constexpr int32_t MOD_NAME_WIDTH = 320;
+
+	// The facts line right of the mod's name, from x 334 to the page's edge at 500: shortened to
+	// fit, so a long one such as "1.10.2.0, the game's Plugins folder" never runs left over the
+	// name. It is drawn right-aligned in GenBodyLight, an italic, while the ruler measures in
+	// GenBodyMedium, taken as the wider of the two (not measured in game).
+	constexpr int32_t FACTS_LEFT = 334;
+	constexpr int32_t FACTS_WIDTH = 166;
+
+	// The page notice, one line across the page box under the mod's name, shortened to fit
+	constexpr int32_t PAGE_NOTICE_WIDTH = 490;
+
+	// The notice box's text within the box: wrapped, and measured by the window so the lines
+	// it lists stop before they run past its buttons
+	constexpr int32_t NOTICE_TEXT_LEFT = 20;
+	constexpr int32_t NOTICE_TEXT_TOP = 16;
+	constexpr int32_t NOTICE_TEXT_RIGHT = 380;
+	constexpr int32_t NOTICE_TEXT_BOTTOM = 120;
 
 	//// Public API
 

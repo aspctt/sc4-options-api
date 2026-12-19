@@ -267,6 +267,12 @@ int main(int argumentCount, char** arguments)
 	RunModule(run, "Declarations", optionsapi::RunDeclarationsTests);
 	RunModule(run, "PendingWrites", optionsapi::RunPendingWritesTests);
 	RunModule(run, "FileHash", optionsapi::RunFileHashTests);
+	RunModule(run, "WriteJournal", optionsapi::RunWriteJournalTests);
+	RunModule(run, "IniFiles", optionsapi::RunIniFilesTests);
+	RunModule(run, "ModSwitches", optionsapi::RunModSwitchesTests);
+	RunModule(run, "QueueStore", optionsapi::RunQueueStoreTests);
+	RunModule(run, "ModOptionsPage", optionsapi::RunModOptionsPageTests);
+	RunModule(run, "PluginNames", optionsapi::RunPluginNamesTests);
 	RunModule(run, "HelperParity", optionsapi::RunHelperParityTests);
 	RunModule(run, "HelperSwitch", optionsapi::RunHelperSwitchTests);
 	RunModule(run, "TestHarness", optionsapi::RunTestHarnessTests);

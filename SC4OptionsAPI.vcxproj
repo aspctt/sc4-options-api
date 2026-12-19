@@ -122,6 +122,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\BorderlessWindow.cpp" />
+    <ClCompile Include="src\BuiltInDeclarations.cpp" />
     <ClCompile Include="src\ColourDepth.cpp" />
     <ClCompile Include="src\Declarations.cpp" />
     <ClCompile Include="src\DropdownLists.cpp" />
@@ -134,23 +135,28 @@
     <ClCompile Include="src\GraphicsRules.cpp" />
     <ClCompile Include="src\ImportPatch.cpp" />
     <ClCompile Include="src\IniDocument.cpp" />
+    <ClCompile Include="src\IniFiles.cpp" />
     <ClCompile Include="src\LaunchOptions.cpp" />
     <ClCompile Include="src\LiveScreen.cpp" />
     <ClCompile Include="src\Logger.cpp" />
     <ClCompile Include="src\ModOptionsButton.cpp" />
     <ClCompile Include="src\ModOptionsCheat.cpp" />
     <ClCompile Include="src\ModOptionsPage.cpp" />
-    <ClCompile Include="src\ModOptionsSamples.cpp" />
     <ClCompile Include="src\ModOptionsScript.cpp" />
+    <ClCompile Include="src\ModOptionsSession.cpp" />
     <ClCompile Include="src\ModOptionsWindow.cpp" />
+    <ClCompile Include="src\ModSwitches.cpp" />
     <ClCompile Include="src\OptionGroups.cpp" />
     <ClCompile Include="src\OptionSteps.cpp" />
     <ClCompile Include="src\PendingWrites.cpp" />
     <ClCompile Include="src\PlayOptions.cpp" />
     <ClCompile Include="src\PlayOptionsWindow.cpp" />
+    <ClCompile Include="src\PluginDlls.cpp" />
+    <ClCompile Include="src\PluginNames.cpp" />
     <ClCompile Include="src\OptionsAPIDirector.cpp" />
     <ClCompile Include="src\PreferencesFile.cpp" />
     <ClCompile Include="src\PreferencesReload.cpp" />
+    <ClCompile Include="src\QueueStore.cpp" />
     <ClCompile Include="src\Renderer.cpp" />
     <ClCompile Include="src\RendererChoice.cpp" />
     <ClCompile Include="src\RendererNotice.cpp" />
@@ -160,6 +166,8 @@
     <ClCompile Include="src\Settings.cpp" />
     <ClCompile Include="src\SliderSteps.cpp" />
     <ClCompile Include="src\UIScripts.cpp" />
+    <ClCompile Include="src\WindowsText.cpp" />
+    <ClCompile Include="src\WriteJournal.cpp" />
   </ItemGroup>
   <!--
     Vendored sources keep the level they were written for. They are not ours to
@@ -180,9 +188,11 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="include\OptionsAPIModSettings.h" />
     <ClInclude Include="include\OptionsAPIRenderer.h" />
     <ClInclude Include="include\OptionsAPIScreen.h" />
     <ClInclude Include="src\BorderlessWindow.h" />
+    <ClInclude Include="src\BuiltInDeclarations.h" />
     <ClInclude Include="src\ColourDepth.h" />
     <ClInclude Include="src\Declarations.h" />
     <ClInclude Include="src\DropdownLists.h" />
@@ -196,6 +206,7 @@
     <ClInclude Include="src\GraphicsRules.h" />
     <ClInclude Include="src\ImportPatch.h" />
     <ClInclude Include="src\IniDocument.h" />
+    <ClInclude Include="src\IniFiles.h" />
     <ClInclude Include="src\LaunchOptions.h" />
     <ClInclude Include="src\LiveScreen.h" />
     <ClInclude Include="src\Logger.h" />
@@ -203,16 +214,20 @@
     <ClInclude Include="src\ModOptionsCheat.h" />
     <ClInclude Include="src\ModOptionsLayout.h" />
     <ClInclude Include="src\ModOptionsPage.h" />
-    <ClInclude Include="src\ModOptionsSamples.h" />
     <ClInclude Include="src\ModOptionsScript.h" />
+    <ClInclude Include="src\ModOptionsSession.h" />
     <ClInclude Include="src\ModOptionsWindow.h" />
+    <ClInclude Include="src\ModSwitches.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />
     <ClInclude Include="src\PendingWrites.h" />
     <ClInclude Include="src\PlayOptions.h" />
     <ClInclude Include="src\PlayOptionsWindow.h" />
+    <ClInclude Include="src\PluginDlls.h" />
+    <ClInclude Include="src\PluginNames.h" />
     <ClInclude Include="src\PreferencesFile.h" />
     <ClInclude Include="src\PreferencesReload.h" />
+    <ClInclude Include="src\QueueStore.h" />
     <ClInclude Include="src\Renderer.h" />
     <ClInclude Include="src\RendererChoice.h" />
     <ClInclude Include="src\RendererNotice.h" />
@@ -222,6 +237,8 @@
     <ClInclude Include="src\Settings.h" />
     <ClInclude Include="src\SliderSteps.h" />
     <ClInclude Include="src\UIScripts.h" />
+    <ClInclude Include="src\WindowsText.h" />
+    <ClInclude Include="src\WriteJournal.h" />
     <ClInclude Include="src\version.h" />
   </ItemGroup>
   <ItemGroup>

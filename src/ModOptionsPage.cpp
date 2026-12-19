@@ -20,11 +20,18 @@
 //// Dependencies
 
 #include "ModOptionsPage.h"
+#include "IniFiles.h"
 #include "ModOptionsLayout.h"
+#include "ModSwitches.h"
+#include "PendingWrites.h"
+#include "QueueStore.h"
+#include "version.h"
 
 #include <string.h>
 
 #include <algorithm>
+#include <string>
+#include <string_view>
 
 namespace optionsapi
 {
@@ -38,6 +45,30 @@ namespace optionsapi
 		// The most digits a number may have, the decimal places it is padded to included, so
 		// its scaled value cannot pass 64 bits
 		constexpr size_t MAXIMUM_DIGITS = 18;
+
+		// The words after a mod's name in the list, one for each state but running
+		// (docs/mod-options.md 7.3). A DLL added since the start says the least, as the list's
+		// 162 pixels cut longer words into the name; its page says the whole sentence.
+		constexpr char const* OFF_AT_NEXT_START_WORDS = " (off at next start)";
+		constexpr char const* ON_AT_NEXT_START_WORDS = " (on at next start)";
+		constexpr char const* ADDED_AFTER_START_WORDS = " (new)";
+		constexpr char const* OFF_WORDS = " (off)";
+		constexpr char const* DID_NOT_LOAD_WORDS = " (did not load)";
+
+		// The marks after those words: edits waiting for Accept, then a save that failed
+		constexpr char const* UNSAVED_EDITS_MARK = " *";
+		constexpr char const* FAILED_SAVE_MARK = " !";
+
+		// The host notes of the pages (docs/mod-options.md 6.5 and 7.3). Without a session the
+		// reason may be the folders or another copy of SC4 Options API that runs Mod Options
+		// already, so the note points to the log, which names it, rather than guess.
+		constexpr char const* OPTIONS_API_VERSION_NOTE = "SC4 Options API " OPTIONS_API_VERSION_STRING ".";
+		constexpr char const* NO_SESSION_NOTE = "SC4 Options API could not start Mod Options at this start, so nothing can be switched or saved until the next start. SC4OptionsAPI.log says why.";
+		constexpr char const* NO_SETTINGS_NOTE = "SC4 Options API knows no settings for this mod. Its checkbox still switches it on or off at the next start.";
+		constexpr char const* NO_SETTINGS_WITHOUT_SWITCH_NOTE = "SC4 Options API knows no settings for this mod.";
+		constexpr char const* OPTIONS_API_COPY_NOTE = "Another copy of SC4 Options API is installed here. Keep one: two copies change the same settings.";
+		constexpr char const* BOTH_FOLDERS_NOTE = "The same DLL is in both Plugins folders. Keep one.";
+		constexpr char const* CLEAN_LINE_NOTE = "Switching the mod off here writes a clean line.";
 	}
 
 	//// Private Functions
@@ -48,6 +79,21 @@ namespace optionsapi
 		bool IsSameIgnoringCase(std::string const& first, std::string const& second)
 		{
 			return _stricmp(first.c_str(), second.c_str()) == 0;
+		}
+
+		/**
+		 * Text that ends a sentence: a reason from another module, which may or may not end in
+		 * a full stop, gets one.
+		 */
+		std::string EndSentence(std::string_view text)
+		{
+			std::string sentence(text);
+			if (!sentence.empty() && sentence.back() != '.')
+			{
+				sentence.push_back('.');
+			}
+
+			return sentence;
 		}
 
 		/** The text without spaces and tabs at either end. */
@@ -106,6 +152,56 @@ namespace optionsapi
 			}
 
 			return true;
+		}
+
+		/** Where a mod stands, from whether it runs, what the next start does and what this start did. */
+		ListState ChooseListState(ListMarkFacts const& facts)
+		{
+			// A running mod only needs saying when the next start drops it. One put in a
+			// Plugins folder during play that the game's watcher loaded runs like any other.
+			if (facts.isRunning)
+			{
+				return facts.isOnAtNextStart ? ListState::Running : ListState::OffAtNextStart;
+			}
+
+			if (!facts.isOnAtNextStart)
+			{
+				return ListState::Off;
+			}
+
+			// On at the next start but not running: new since the start, switched on since the
+			// start, or on all along and still not loaded, which its page explains
+			if (facts.wasAddedAfterStart)
+			{
+				return ListState::AddedAfterStart;
+			}
+
+			return facts.wasOnAtStart ? ListState::DidNotLoad : ListState::OnAtNextStart;
+		}
+
+		/** The words a state puts after a mod's name, or none for a running mod. */
+		char const* WordsOf(ListState state)
+		{
+			switch (state)
+			{
+			case ListState::OffAtNextStart:
+				return OFF_AT_NEXT_START_WORDS;
+
+			case ListState::OnAtNextStart:
+				return ON_AT_NEXT_START_WORDS;
+
+			case ListState::AddedAfterStart:
+				return ADDED_AFTER_START_WORDS;
+
+			case ListState::Off:
+				return OFF_WORDS;
+
+			case ListState::DidNotLoad:
+				return DID_NOT_LOAD_WORDS;
+
+			default:
+				return "";
+			}
 		}
 
 		/** Adds a choice's lines: one per option as radio buttons, else one dropdown. */
@@ -444,5 +540,392 @@ namespace optionsapi
 		}
 
 		return value;
+	}
+
+	ListMark ChooseListMark(ListMarkFacts const& facts)
+	{
+		ListMark mark;
+		mark.state = ChooseListState(facts);
+
+		// The state's words first, so a shortened name never hides them, then the marks
+		mark.suffix = WordsOf(mark.state);
+		if (facts.hasUnsavedEdits)
+		{
+			mark.suffix.append(UNSAVED_EDITS_MARK);
+		}
+
+		if (facts.hasFailedSave)
+		{
+			mark.suffix.append(FAILED_SAVE_MARK);
+		}
+
+		// Red wins over grey: a mod that is off and has a problem must not look merely off. A
+		// needed mod only becomes a problem once it is off, since the mods needing it may stop
+		// working then (docs/mod-options.md 6.5).
+		bool const isNeededAndOff = facts.isNeededByOthers && !facts.isOnAtNextStart;
+		if (facts.hasPageProblem || facts.hasFailedSave || isNeededAndOff)
+		{
+			mark.colour = ModMark::Red;
+		}
+		else if (!facts.isRunning || !facts.isOnAtNextStart)
+		{
+			mark.colour = ModMark::Grey;
+		}
+
+		return mark;
+	}
+
+	ListRows::ListRows(size_t entries, size_t firstWithoutSettings) : entryCount(entries)
+	{
+		// A separator with nothing above it, or nothing below, would divide nothing
+		hasSeparator = firstWithoutSettings > 0 && firstWithoutSettings < entryCount;
+		separatorRow = hasSeparator ? firstWithoutSettings : 0;
+	}
+
+	size_t ListRows::CountRows(void) const
+	{
+		return entryCount + (hasSeparator ? 1 : 0);
+	}
+
+	bool ListRows::IsSeparator(size_t row) const
+	{
+		return hasSeparator && row == separatorRow;
+	}
+
+	bool ListRows::FindEntry(size_t row, size_t& outEntry) const
+	{
+		if (row >= CountRows() || IsSeparator(row))
+		{
+			return false;
+		}
+
+		// Rows below the separator show the entry one above them
+		outEntry = (hasSeparator && row > separatorRow) ? row - 1 : row;
+		return true;
+	}
+
+	size_t ListRows::RowOfEntry(size_t entry) const
+	{
+		return (hasSeparator && entry >= separatorRow) ? entry + 1 : entry;
+	}
+
+	bool HasStoringSettings(ModPage const& page)
+	{
+		for (PageSetting const& setting : page.settings)
+		{
+			if (setting.kind != SettingKind::Heading && setting.kind != SettingKind::Note)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	std::string DescribeChangeCount(size_t count)
+	{
+		return std::to_string(count) + ((count == 1) ? " change" : " changes");
+	}
+
+	HostNote const* FindPageNotice(std::vector<HostNote> const& notes)
+	{
+		// Only a more serious note takes over, so the first of a severity stays
+		HostNote const* notice = nullptr;
+		for (HostNote const& note : notes)
+		{
+			NoteSeverity const shown = (notice != nullptr) ? notice->severity : NoteSeverity::Plain;
+			if (note.severity > shown)
+			{
+				notice = &note;
+			}
+		}
+
+		return notice;
+	}
+
+	std::vector<HostNote> BuildOptionsApiNotes(OptionsApiPageFacts const& facts, QueueReport const& report)
+	{
+		// The version and the folders it works in, which a bug report needs first
+		std::vector<HostNote> notes;
+		notes.push_back({ OPTIONS_API_VERSION_NOTE, NoteSeverity::Plain });
+		if (facts.hasFolders && facts.isSameFolder)
+		{
+			notes.push_back({ "Both Plugins folders are " + facts.gameFolder + ".", NoteSeverity::Plain });
+		}
+		else if (facts.hasFolders)
+		{
+			notes.push_back({ "The game's Plugins folder: " + facts.gameFolder, NoteSeverity::Plain });
+			notes.push_back({ "Your Plugins folder: " + facts.userFolder, NoteSeverity::Plain });
+		}
+
+		if (!facts.isSessionStarted)
+		{
+			notes.push_back({ NO_SESSION_NOTE, NoteSeverity::Error });
+			return notes;
+		}
+
+		// What waits for the game's close, then what this start did with what the last session
+		// left (6.3), with a sentence of its own for one change
+		size_t const waiting = facts.waitingChanges;
+		if (waiting > 0)
+		{
+			notes.push_back({ DescribeChangeCount(waiting) + ((waiting == 1) ? " waits" : " wait") + " for the game to close.", NoteSeverity::Information });
+		}
+
+		if (report.savedChanges > 0)
+		{
+			bool const isOne = report.savedChanges == 1;
+			notes.push_back({ DescribeChangeCount(report.savedChanges) + " from the last session " + (isOne ? "was" : "were") + " saved at this start. Mods that started before SC4 Options API use " + (isOne ? "it" : "them") + " from the next start.", NoteSeverity::Information });
+		}
+
+		if (report.failedChanges > 0)
+		{
+			bool const isOne = report.failedChanges == 1;
+			// While an unfinished save waits for the next start, nothing is written at the close
+			// either, so the sentence names the start
+			char const* const nextTry = report.isWaitingForRepair ? " tried again at the next start." : " tried again when the game closes.";
+			notes.push_back({ DescribeChangeCount(report.failedChanges) + " could not be saved; " + (isOne ? "it is" : "they are") + nextTry, NoteSeverity::Warning });
+		}
+
+		// The report names a DLL once per dropped file, without counting its changes, so each
+		// DLL gets one sentence without a count, the first spelling of its name kept
+		std::vector<std::string> droppedNames;
+		for (std::string const& name : report.droppedForMissingDll)
+		{
+			bool isListed = false;
+			for (std::string const& listed : droppedNames)
+			{
+				isListed = isListed || IsSameIgnoringCase(listed, name);
+			}
+
+			if (!isListed)
+			{
+				droppedNames.push_back(name);
+				notes.push_back({ "The changes for " + name + " were dropped: " + name + " is no longer installed.", NoteSeverity::Information });
+			}
+		}
+
+		for (std::string const& name : report.restoredFiles)
+		{
+			notes.push_back({ name + " was being saved when the game stopped. SC4 Options API put back the version from before.", NoteSeverity::Warning });
+		}
+
+		for (std::string const& name : report.virtualStoreFiles)
+		{
+			notes.push_back({ name + " was saved for the game only: Windows keeps the change in its VirtualStore, so Notepad and sc4pac see the old file.", NoteSeverity::Information });
+		}
+
+		for (std::string const& problem : report.problems)
+		{
+			notes.push_back({ problem, NoteSeverity::Error });
+		}
+
+		return notes;
+	}
+
+	std::vector<HostNote> BuildDllNotes(DllPageFacts const& facts)
+	{
+		// What the checkbox does. Another copy of SC4 Options API has none, as switching it
+		// could switch this copy off too, and without a session no checkbox saves anything, so
+		// the page says why rather than promise a switch.
+		std::vector<HostNote> notes;
+		if (facts.isOptionsApiCopy)
+		{
+			notes.push_back({ OPTIONS_API_COPY_NOTE, NoteSeverity::Warning });
+		}
+		else if (facts.isSessionStarted)
+		{
+			notes.push_back({ NO_SETTINGS_NOTE, NoteSeverity::Plain });
+		}
+		else
+		{
+			notes.push_back({ NO_SETTINGS_WITHOUT_SWITCH_NOTE, NoteSeverity::Plain });
+			notes.push_back({ NO_SESSION_NOTE, NoteSeverity::Error });
+		}
+
+		if (facts.isInBothFolders)
+		{
+			notes.push_back({ BOTH_FOLDERS_NOTE, NoteSeverity::Warning });
+		}
+
+		if (!facts.switchProblem.empty() && !facts.isOptionsApiCopy)
+		{
+			notes.push_back({ facts.switchProblem, NoteSeverity::Error });
+		}
+
+		// The clean line is a promise about a switch made here, which needs a checkbox and a session
+		if (facts.isOnOnlyByComment && facts.isSessionStarted && !facts.isOptionsApiCopy)
+		{
+			notes.push_back({ CLEAN_LINE_NOTE, NoteSeverity::Information });
+		}
+
+		// The list's words for these two states are short or cut, so the page says them whole.
+		// A DLL put in a folder during play that is on and not running mostly failed to load
+		// there, as the game's watcher loads an enabled one within moments, so only a switch
+		// queued on here promises that it runs; otherwise the next start only tries it.
+		if (facts.state == ListState::DidNotLoad)
+		{
+			notes.push_back({ facts.name + " did not load at this start. SC4OptionsAPI.log lists every DLL the game loaded.", NoteSeverity::Warning });
+		}
+		else if (facts.state == ListState::AddedAfterStart && facts.isQueuedOn)
+		{
+			notes.push_back({ facts.name + " was put in a Plugins folder after the game started. It runs from the next start.", NoteSeverity::Information });
+		}
+		else if (facts.state == ListState::AddedAfterStart)
+		{
+			notes.push_back({ facts.name + " was put in a Plugins folder after the game started and is not running. The game tries to load it at the next start.", NoteSeverity::Information });
+		}
+
+		if (!facts.neededReason.empty() && !facts.isOnAtNextStart)
+		{
+			notes.push_back({ DescribeNeededMod(facts.name, facts.neededReason), NoteSeverity::Error });
+		}
+
+		if (!facts.savedNote.empty())
+		{
+			notes.push_back({ facts.savedNote, NoteSeverity::Information });
+		}
+
+		// A refusal or a read failure at Accept is the same sentence the switch's problem says
+		// once the files are read again, which the page already shows
+		if (!facts.failure.empty() && facts.failure != facts.switchProblem)
+		{
+			notes.push_back({ facts.failure, NoteSeverity::Error });
+		}
+
+		return notes;
+	}
+
+	std::string DescribeSwitchRefusal(SwitchRefusal refusal, std::string_view iniName)
+	{
+		std::string const name(iniName);
+		switch (refusal)
+		{
+		case SwitchRefusal::Unreadable:
+			return name + " is UTF-16 text, holds a NUL byte or is over 1 MiB, so SC4 Options API cannot edit it. Save it as plain text to switch the mod here.";
+
+		case SwitchRefusal::MarkBeforeAdmin:
+			return name + " starts with a byte order mark right before [Admin], so the game cannot see that section. Save it without the mark to switch the mod here.";
+
+		case SwitchRefusal::UnusualAdminHeader:
+			return name + " has spaces inside the brackets of [Admin] or text after them, which some programs cannot read. Write the line as [Admin] alone to switch the mod here.";
+
+		case SwitchRefusal::DuplicateAdmin:
+			return name + " has [Admin] more than once, so programs disagree on which one counts. Keep one to switch the mod here.";
+
+		case SwitchRefusal::DuplicateEnabled:
+			return name + " has Enabled more than once under [Admin], so programs disagree on which one counts. Keep one to switch the mod here.";
+
+		case SwitchRefusal::NotReadBack:
+			return "SC4 Options API could not switch the mod in " + name + " without changing other lines. Set Enabled under [Admin] to true or false by hand to switch it.";
+
+		default:
+			return std::string();
+		}
+	}
+
+	std::string DescribeReadOnlyIni(std::string_view iniName)
+	{
+		return std::string(iniName) + " is read-only, so the mod cannot be switched here. Clear its read-only attribute to switch it.";
+	}
+
+	std::string DescribeUnreadIni(std::string_view iniName, std::string_view reason)
+	{
+		// The reason ends in its Windows error in brackets, so it closes a sentence of its own
+		// rather than sit in another pair
+		return std::string(iniName) + " could not be read: " + EndSentence(reason) + " The mod cannot be switched here.";
+	}
+
+	std::string DescribeWriteFailure(IniWriteReport const& report, std::string_view backupPath)
+	{
+		// The writer gives its reason in words; these cover an outcome it left without one
+		std::string reason = report.reason;
+		if (reason.empty())
+		{
+			switch (report.outcome)
+			{
+			case IniWriteOutcome::ChangedMeanwhile:
+				reason = "the file changed meanwhile";
+				break;
+
+			case IniWriteOutcome::BackupFailed:
+				reason = "the backup could not be made";
+				break;
+
+			case IniWriteOutcome::JournalFailed:
+				reason = "the journal could not be written";
+				break;
+
+			case IniWriteOutcome::UnfinishedWrite:
+				reason = "an earlier save is not finished; SC4 Options API repairs it at the next start";
+				break;
+
+			case IniWriteOutcome::ReadBackDiffered:
+				reason = "the file read back differently";
+				break;
+
+			default:
+				reason = "the file could not be written";
+				break;
+			}
+		}
+
+		std::string text = "Not saved: " + EndSentence(reason);
+		if (!report.areOldBytesBack)
+		{
+			text.append(" The file may be damaged; its backup is in " + std::string(backupPath) + ".");
+		}
+
+		return text;
+	}
+
+	std::string DescribeQueueFailure(std::string_view reason)
+	{
+		return "This change cannot be kept: " + EndSentence(reason);
+	}
+
+	std::string DescribeQueuedWrite(std::string_view iniName, CreationSource source)
+	{
+		char const* const ending = (source == CreationSource::None) ? " is written when the game closes." : " is created when the game closes.";
+		return std::string(iniName) + ending;
+	}
+
+	std::string DescribeVirtualStoreWrite(std::string_view finalPath)
+	{
+		return "Saved for the game only. Windows keeps this change in " + std::string(finalPath) + "; Notepad and sc4pac see the old file.";
+	}
+
+	std::string DescribeNeededMod(std::string_view name, std::string_view reason)
+	{
+		return std::string(name) + " is needed by other mods: " + std::string(reason) + " They may stop working while it is off.";
+	}
+
+	std::string JoinNoticeLines(std::vector<std::string> const& noticeLines, size_t shownCount)
+	{
+		// One line each, joined by line breaks, so an empty line still takes its place
+		size_t const shown = std::min(shownCount, noticeLines.size());
+		std::string text;
+		for (size_t index = 0; index < shown; ++index)
+		{
+			if (index > 0)
+			{
+				text.push_back('\n');
+			}
+
+			text.append(noticeLines[index]);
+		}
+
+		// The rest counted on a line of their own, which is the first line when none is shown
+		if (shown < noticeLines.size())
+		{
+			if (shown > 0)
+			{
+				text.push_back('\n');
+			}
+
+			text.append("and " + std::to_string(noticeLines.size() - shown) + " more.");
+		}
+
+		return text;
 	}
 }

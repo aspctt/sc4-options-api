@@ -25,11 +25,13 @@
 #include "GraphicsOptionsGuard.h"
 #include "GraphicsReport.h"
 #include "GraphicsRules.h"
+#include "IniFiles.h"
 #include "LaunchOptions.h"
 #include "LiveScreen.h"
 #include "Logger.h"
 #include "ModOptionsButton.h"
 #include "ModOptionsCheat.h"
+#include "ModOptionsSession.h"
 #include "ModOptionsWindow.h"
 #include "PlayOptions.h"
 #include "PlayOptionsWindow.h"
@@ -58,6 +60,17 @@
 
 #include <stdint.h>
 
+// Debug builds read one launch switch of their own, with the helper's matching, which
+// Release builds have no use for
+#if !defined(NDEBUG)
+#include <OptionsAPIModSettings.h>
+
+#include <cIGZCmdLine.h>
+
+#include <string>
+#include <vector>
+#endif
+
 namespace optionsapi
 {
 	//// Constants
@@ -67,6 +80,14 @@ namespace optionsapi
 		// Identifies this plugin to the GZCOM. Must be unique across every installed DLL, so
 		// it was drawn at random rather than counted up from another plugin's.
 		constexpr uint32_t DIRECTOR_ID = 0x4FB1A5C9;
+
+#if !defined(NDEBUG)
+		// Debug builds only: the launch switch that ends the process halfway through the next
+		// ini write, as a crash would, to test the recovery at the next start (plan step 5).
+		// A switch rather than an environment variable, since tools/run-sc4.ps1 starts the
+		// game through Steam, which hands the game no variable of ours.
+		constexpr char const* TEAR_WRITE_SWITCH = "OptionsAPITearWrite";
+#endif
 	}
 
 	//// Types
@@ -109,6 +130,14 @@ namespace optionsapi
 		 */
 		void EnumClassObjects(ClassObjectEnumerationCallback callback, void* context) override
 		{
+			// A copy loaded while the game runs claims no class (G14). The game asks this
+			// before OnStart, so a claim here would already hand out the DirectX slot and the
+			// API's classes from a plugin that then stays inert.
+			if (IsLoadedLate())
+			{
+				return;
+			}
+
 			callback(GZCLSID_cOptionsAPIScreen, 0, context);
 			callback(GZCLSID_cOptionsAPIRenderer, 0, context);
 
@@ -120,9 +149,33 @@ namespace optionsapi
 
 		bool OnStart(cIGZCOM* com) override
 		{
+			// A copy loaded while the game runs does nothing at all for the session (G14): no
+			// hooks, no recovery, no file touched. That includes the log, since opening it
+			// empties SC4OptionsAPI.log, or creates it in a Plugins folder, which would wake
+			// the game's folder watcher. The next start loads it as usual.
+			if (IsLoadedLate())
+			{
+				return true;
+			}
+
 			LogOpen(LoadSettings().logLevel);
 			LogInfo("SC4 Options API %s loaded.", OPTIONS_API_VERSION_STRING);
 			LogInfo("Detected SimCity 4 version %u.", GetGameVersion());
+
+			// Mod Options' session: its folders, the queue the last session left and a write
+			// it left half done. Before anything else reads a mod's file, and while the game's
+			// loader still runs, before PreAppInit starts the folder watchers (6.3).
+			StartModOptionsSession(*com);
+
+#if !defined(NDEBUG)
+			// Asked for after the session started, so the start's own recovery and writes run
+			// whole, and the first write the player makes, at Accept or at the close, tears
+			if (HasTearWriteSwitch())
+			{
+				RequestTornWrite();
+				LogWarn("-%s: the next ini write ends the game halfway through, to test the recovery at the next start.", TEAR_WRITE_SWITCH);
+			}
+#endif
 
 			// sc4-graphics-options sets the same settings, so it is kept from setting any,
 			// before the game runs its hooks
@@ -178,6 +231,14 @@ namespace optionsapi
 
 		bool PreFrameWorkInit(void) override
 		{
+			// Mod Options notes the DLLs the session started with and which of them loaded,
+			// which its list marks the later state against (7.3)
+			cIGZCOM* const com = RZGetFrameWork()->GetCOMObject();
+			if (com != nullptr)
+			{
+				RecordStartingPlugins(*com);
+			}
+
 			// Every plugin is loaded by now, so none needs watching for sc4-graphics-options and
 			// the renderers' DLLs can be looked for. No service has started, so the graphic
 			// system has no driver yet.
@@ -283,7 +344,62 @@ namespace optionsapi
 			return true;
 		}
 
+		bool PostAppShutdown(void) override
+		{
+			// The game's own PreAppShutdown, which runs after every hook's, has stopped both
+			// folder watchers (6.3), so the changes queued for the close are written now.
+			// AbortiveQuit writes nothing: nothing shows the watchers are stopped on that path.
+			FinishModOptionsSession();
+			return true;
+		}
+
 	private:
+		//// Private Functions
+
+		/**
+		 * Whether the game loaded the plugin while it runs (G14): the player dropped the DLL
+		 * into a Plugins folder during play, and the game's folder watcher loaded it on its own
+		 * thread. Plugins load at the framework's first state, inside the app's own
+		 * PreFrameWorkInit (0x452CFC), and the watchers start in PreAppInit, at state 3
+		 * (gzcom-services.md 2.1), so any state past kStatePreFrameWorkInit is a late load.
+		 * GetState is the framework's slot 0x60, which reads its state at +0xCC (0x472E50).
+		 */
+		static bool IsLoadedLate(void)
+		{
+			// The game hands the director its framework in InitializeCOM, before it asks for
+			// the classes or calls OnStart
+			cIGZFrameWork* const framework = RZGetFrameWork();
+			return framework != nullptr && framework->GetState() > cIGZFrameWork::kStatePreFrameWorkInit;
+		}
+
+#if !defined(NDEBUG)
+		/** Debug builds only: whether the game was launched with -OptionsAPITearWrite. */
+		static bool HasTearWriteSwitch(void)
+		{
+			cIGZCmdLine* const commandLine = RZGetFrameWork()->CommandLine();
+			if (commandLine == nullptr)
+			{
+				return false;
+			}
+
+			// The helper matches a bare switch as the game's GetIndexOfSwitch(name, 0) does,
+			// over argc and argv, which sit before every overload of the interface (slots 0x0C
+			// and 0x10), so they are the same methods whichever compiler built the plugin
+			uint32_t const count = commandLine->argc();
+			std::vector<std::string> arguments;
+			arguments.reserve(count);
+			for (uint32_t index = 0; index < count; ++index)
+			{
+				// A command line holds a few dozen arguments at most, so the index fits the
+				// int32_t argv takes
+				char const* const argument = commandLine->argv(static_cast<int32_t>(index));
+				arguments.emplace_back((argument != nullptr) ? argument : "");
+			}
+
+			return OptionsAPI::Detail::HasBareSwitch(arguments, TEAR_WRITE_SWITCH);
+		}
+#endif
+
 		//// State
 
 		/** Whether the Mod Options window is there for the toolbar button to open. */

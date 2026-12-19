@@ -99,12 +99,20 @@ namespace optionsapi
 		constexpr Area LIST_SCROLLBAR_AREA = { 196, 8, 212, 464 };
 		constexpr Area PAGE_BOX_AREA = { 238, 38, 748, 510 };
 		constexpr Area MOD_NAME_AREA = { 10, 6, 330, 26 };
-		constexpr Area FACTS_AREA = { 334, 8, 500, 24 };
+		constexpr Area FACTS_AREA = { FACTS_LEFT, 8, FACTS_LEFT + FACTS_WIDTH, 24 };
 		constexpr Area PAGE_NOTICE_AREA = { 10, 28, 500, 46 };
 		constexpr Area PAGE_SCROLLBAR_AREA = { 484, 50, 500, 362 };
 		constexpr Area RULE_AREA = { 10, 368, 500, 369 };
 		constexpr Area DESCRIPTION_AREA = { 10, 374, 500, 466 };
 		constexpr Area BUTTON_BAR_AREA = { 12, 516, 748, 546 };
+
+		// The notice box over the middle of the panel, with its pale fill inset as the list's
+		// is, and its two buttons side by side under the text (docs/mod-options.md 7.2)
+		constexpr Area NOTICE_AREA = { 180, 188, 580, 368 };
+		constexpr Area NOTICE_BACKGROUND_AREA = { 6, 6, 394, 174 };
+		constexpr Area NOTICE_TEXT_AREA = { NOTICE_TEXT_LEFT, NOTICE_TEXT_TOP, NOTICE_TEXT_RIGHT, NOTICE_TEXT_BOTTOM };
+		constexpr Area NOTICE_LEFT_BUTTON_AREA = { 20, 136, 190, 166 };
+		constexpr Area NOTICE_RIGHT_BUTTON_AREA = { 210, 136, 380, 166 };
 	}
 
 	//// State
@@ -173,11 +181,11 @@ namespace optionsapi
 		 * passes the mouse wheel on to the panel, where the window's filter catches it
 		 * (controls-check.md 12).
 		 */
-		void OpenBox(uint32_t id, Area area)
+		void OpenBox(uint32_t id, Area area, bool isVisible)
 		{
 			AppendLine(
-				"<LEGACY clsid=GZWinBMP iid=IGZWinBMP id=0x%08x area=(%d,%d,%d,%d) fillcolor=(0,0,0) winflag_visible=yes winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=no winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,144161ee} imagerect=(22,35,180,180) notify=yes transparentbkg=no edgeimage=yes >",
-				id, area.left, area.top, area.right, area.bottom);
+				"<LEGACY clsid=GZWinBMP iid=IGZWinBMP id=0x%08x area=(%d,%d,%d,%d) fillcolor=(0,0,0) winflag_visible=%s winflag_enabled=yes winflag_moveable=yes winflag_sizeable=no winflag_sortable=no winflag_pbuff=yes winflag_pbufftrans=yes winflag_pbufferase=yes winflag_pbuffvid=no winflag_alphablend=no winflag_acceptfocus=no winflag_mousetrans=no winflag_ignoremouse=no image={1abe787d,144161ee} imagerect=(22,35,180,180) notify=yes transparentbkg=no edgeimage=yes >",
+				id, area.left, area.top, area.right, area.bottom, YesNo(isVisible));
 			AppendLine("<CHILDREN>");
 		}
 
@@ -269,9 +277,13 @@ namespace optionsapi
 		/** The mod list: its background, the selection bar, the pooled rows and the scrollbar. */
 		void AppendList(void)
 		{
-			OpenBox(MOD_OPTIONS_LIST_BOX_ID, LIST_BOX_AREA);
+			OpenBox(MOD_OPTIONS_LIST_BOX_ID, LIST_BOX_AREA, true);
 			AppendFlatRect(0, LIST_BACKGROUND_AREA, LIST_FILL_COLOUR, TEXT_COLOUR, true);
 			AppendFlatRect(MOD_OPTIONS_LIST_SELECTION_ID, { 8, ListRowTop(0), 194, ListRowTop(0) + LIST_ROW_HEIGHT }, SELECTION_COLOUR, SELECTION_COLOUR, false);
+
+			// The line between mods with settings and those without, one pixel high across the
+			// middle of a row, in the text's colour; hidden until the window moves it to its row
+			AppendFlatRect(MOD_OPTIONS_LIST_SEPARATOR_ID, { 12, ListRowTop(0) + LIST_ROW_HEIGHT / 2, 190, ListRowTop(0) + LIST_ROW_HEIGHT / 2 + 1 }, TEXT_COLOUR, TEXT_COLOUR, false);
 
 			for (uint32_t row = 0; row < LIST_ROW_COUNT; ++row)
 			{
@@ -295,7 +307,7 @@ namespace optionsapi
 		 */
 		void AppendPage(void)
 		{
-			OpenBox(MOD_OPTIONS_PAGE_BOX_ID, PAGE_BOX_AREA);
+			OpenBox(MOD_OPTIONS_PAGE_BOX_ID, PAGE_BOX_AREA, true);
 			AppendText(MOD_OPTIONS_MOD_NAME_ID, MOD_NAME_AREA, HEADING_TEXT, true, "");
 			AppendText(MOD_OPTIONS_FACTS_ID, FACTS_AREA, FACTS_TEXT, true, "");
 			AppendText(MOD_OPTIONS_PAGE_NOTICE_ID, PAGE_NOTICE_AREA, BODY_TEXT, true, "");
@@ -321,6 +333,28 @@ namespace optionsapi
 			AppendFlatRect(0, RULE_AREA, RULE_COLOUR, RULE_COLOUR, true);
 			AppendText(MOD_OPTIONS_DESCRIPTION_ID, DESCRIPTION_AREA, WRAPPED_TEXT, true, "");
 			AppendText(MOD_OPTIONS_RULER_ID, { DESCRIPTION_AREA.left, DESCRIPTION_AREA.top, DESCRIPTION_AREA.right, DESCRIPTION_AREA.top + 18 }, BODY_TEXT, false, "");
+			AppendLine("</CHILDREN>");
+		}
+
+		/**
+		 * The notice box, hidden until the window shows it: drawn as the list's box is, a pale
+		 * fill edged in the text colour on the panel art, with wrapped text and two buttons
+		 * that cannot take the focus. Its captions come from the window, as every other text.
+		 *
+		 * It is the panel's last child. A later child draws over the earlier ones, as the list's
+		 * rows draw over its background, and the mouse goes to the first child under the pointer
+		 * from the front: ChildAdd puts each new child at the head of the list (0x99E207, through
+		 * 0x4B0BE0), and the mouse walks it from the head (0x99D40B). So the box takes the clicks
+		 * on its own area, read from the code and not yet seen in game; the window ignores every
+		 * other click while it shows, whatever the game does.
+		 */
+		void AppendNotice(void)
+		{
+			OpenBox(MOD_OPTIONS_NOTICE_ID, NOTICE_AREA, false);
+			AppendFlatRect(0, NOTICE_BACKGROUND_AREA, LIST_FILL_COLOUR, TEXT_COLOUR, true);
+			AppendText(MOD_OPTIONS_NOTICE_TEXT_ID, NOTICE_TEXT_AREA, WRAPPED_TEXT, true, "");
+			AppendButton(MOD_OPTIONS_NOTICE_LEFT_BUTTON_ID, NOTICE_LEFT_BUTTON_AREA, "", true);
+			AppendButton(MOD_OPTIONS_NOTICE_RIGHT_BUTTON_ID, NOTICE_RIGHT_BUTTON_AREA, "", true);
 			AppendLine("</CHILDREN>");
 		}
 
@@ -362,6 +396,9 @@ namespace optionsapi
 			AppendButton(MOD_OPTIONS_CANCEL_ID, { 248, 0, 488, 30 }, "Cancel", true);
 			AppendButton(MOD_OPTIONS_DEFAULT_SETTINGS_ID, { 496, 0, 736, 30 }, "Default Settings", true);
 			AppendLine("</CHILDREN>");
+
+			// Last, so it lies over everything else in the panel
+			AppendNotice();
 
 			AppendLine("</CHILDREN>");
 			AppendLine("</CHILDREN>");
