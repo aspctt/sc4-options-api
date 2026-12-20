@@ -251,7 +251,9 @@ The design is in [mod-options.md](mod-options.md), its research in
       shortened names and the colours. It builds in about 16 ms. 2026-12-19: the
       list shows every real DLL with its checkbox, marks and colours, mods without
       known settings below a separator, and a notice before switching off a DLL
-      other mods need, verified in game)
+      other mods need, verified in game. 2026-12-20: each mod's page shows its
+      settings of every kind with Accept, Cancel and Default Settings, verified in
+      game)
 - [ ] A public GZCOM interface, `include/OptionsAPIMods.h`, through which a mod
       declares its settings and hears accepted changes, so it can apply them
       without a restart: checkboxes, radio buttons and dropdowns, sliders and
@@ -260,7 +262,8 @@ The design is in [mod-options.md](mod-options.md), its research in
       mod offers its settings without code (2026-12-17: the parser, the value
       rules, the ini line editor and the queue of changes held until shutdown are
       written and tested under both compilers, with the helper's own ini reader
-      proven to read every file as the plugin does)
+      proven to read every file as the plugin does. 2026-12-20: read beside each
+      DLL, ahead of a built-in entry, verified in game with test declarations)
 - [ ] Values stay in each mod's own ini, edited in place. Nothing is created,
       renamed or switched back on in a Plugins folder while the game runs,
       since the game watches both folders and loads new DLLs at once (2026-12-16:
@@ -270,10 +273,13 @@ The design is in [mod-options.md](mod-options.md), its research in
       2026-12-19: switches are written at Accept for running DLLs and saved when
       the game closes for the others, with backups, a write journal and recovery
       at the next start after a crash, verified in game with a write cut off
-      halfway)
+      halfway. 2026-12-20: settings are written the same way, a missing ini is
+      created at the close from sc4pac's copy, verified in game on SC4AutoSave)
 - [ ] Built-in entries for Department of Efficiency (whose own button in the
       stock Play Options window 0.2.0 hides), SC4AutoSave, SCD3D11,
-      SC4RenderServices and SC4QueryUIHooks
+      SC4RenderServices and SC4QueryUIHooks (2026-12-20: all five written from
+      each mod's source, SC4AutoSave's verified in game; the others are checked in
+      game with each mod reading what was written)
 - [ ] A header-only helper and an example mod for mod authors
 - [ ] scvk offers its VSync, LiveShadows and MaxFPS through the API (scvk's own
       work, briefed 2026-12-15)

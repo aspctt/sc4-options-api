@@ -114,12 +114,15 @@ spells them, in the spellings every reader accepts (`existing-mods.md` 5, "Safe 
 | Text | the text, trimmed | the trimmed value |
 | Flags | the ticked names in declaration order, joined by `Separator` without spaces; none ticked writes an empty value, which DoE reads as none (`LotWatch.h:215`) | split at `Separator`, each trimmed, empty items skipped; a set, so order and repeats do not matter |
 
-Comparisons ignore ASCII case unless `MatchCase=yes`. `Default` is what Default Settings and a
-created file write; `WhenMissing` is what the mod uses without the key, and what the row then
-shows: DoE's `Mode` keys mean `Off` when missing while its file ships `Auto` (`CivicPolicy.h:488`).
-`WhenMissingKey` names another key of the same section whose value the mod uses instead, as DoE's
-education and health reserves fall back to `ReservePercent` (`CivicPolicy.h:492-493`); the row
-shows that key's value, read by its own rules, and `WhenMissing` when both are missing.
+Comparisons ignore ASCII case unless `MatchCase=yes`. `Default` is what Default Settings puts
+back, and what a `Required` or `Hidden` key gets when a written file lacks it (6.2 rule 8); a
+file created from the declaration holds each shown row's key at the value the page showed for
+it, mostly `WhenMissing`, the player's edits in place (6.3). `WhenMissing` is what the mod uses
+without the key, and what the row then shows: DoE's `Mode` keys mean `Off` when missing while its
+file ships `Auto` (`CivicPolicy.h:488`). `WhenMissingKey` names another key of the same section
+whose value the mod uses instead, as DoE's education and health reserves fall back to
+`ReservePercent` (`CivicPolicy.h:492-493`); the row shows that key's value, read by its own rules,
+and `WhenMissing` when both are missing.
 
 ### 2.4 When a change takes effect
 
@@ -129,12 +132,24 @@ shows that key's value, read by its own rules, and `WhenMissing` when both are m
 | `Now` (1) | applies it from its change function, or re-reads its file itself | nothing, or the `EffectNote` |
 | `NextCity` (2) | reserved for a later level (2.2); a level-1 plugin reads it as `NextStart` | as `NextStart` |
 
-`EffectNote` replaces the standard text (DoE's three sections each have one, 6.4). A notice shows
-only when the chosen value differs from the **running value**: the first read this session
-(PreFrameWorkInit, or registration for code), moved on after an Accept that saved a `Now` row. A
-`Now` row whose value can only be saved when the game closes (6.3) counts as `NextStart` for that
-Accept: its mod is not told (decision 1), and the row says "Takes effect at the next start:
-X.ini is written when the game closes."
+`EffectNote` replaces the standard text of a `NextStart` row, and is all a `Now` row of a running
+mod says (DoE's three sections each have one, 6.4). A row whose change waits for the next start
+shows `*` only while the chosen value differs from the **running value**: the first read this
+session (PreFrameWorkInit, or registration for code), moved on after an Accept that saved a `Now`
+row of a running mod into its file; for a mod added since the start, the value the window opened
+with. A `Now` row counts as `NextStart` when its mod does not run this session, and says "Takes
+effect at the next start." rather than its `EffectNote`, which tells how a running mod takes the
+change. Any row whose value can only be saved when the game closes (6.3) says "Takes effect at
+the next start: X.ini is written when the game closes.", or "is created when the game closes."
+for a file the close makes, in place of either text; a `Now` one then counts as `NextStart` too,
+and its mod is not told (decision 1).
+
+Our own `LogLevel` row's running value is the level the log runs at, not what
+`SC4OptionsAPI.ini` holds by PreFrameWorkInit. A mod that read its file before our OnStart (in
+its constructor or `OnStart`) runs this session on its old values after a start that applied
+the queue (6.3, "After a crash"), yet its rows show the recovered values as running, without
+`*`; the Options API page's sentence on the recovered changes is all that says so (a known
+limit).
 
 ### 2.5 Launch overrides and relations
 
@@ -322,7 +337,7 @@ Measured with MSVC and GCC in all four pairings (`gzcom-services.md` 3.2 to 3.5)
 |---|---|
 | Not installed, switched off, or added while the game runs | `GetClassObject` is false (6.3, "Loaded while the game runs"); the helper has already read the ini |
 | Loads after the mod | The class exists from PreFrameWorkInit on, whatever the order (`gzcom-services.md` 1.1, 2.5). Earlier calls are outside the contract: in `OnStart` the class is there only when ours loaded first, and the helper never asks there |
-| Older than the header | It reads `min(size, its own)` of each struct. A row of an unknown kind or with `MinimumLevel` above its level shows read-only, "Needs a newer SC4 Options API"; a header `MinimumLevel` above it lists the mod without settings |
+| Older than the header | It reads `min(size, its own)` of each struct. A row of an unknown kind or with `MinimumLevel` above its level shows its label alone, read-only: "Needs a newer SC4 Options API." A header `MinimumLevel` above it lists the mod among those with settings, its page saying only "These settings need a newer SC4 Options API." (4.6) |
 | Newer | It answers `GZIID_cIOptionsAPIMods` forever, takes zero for what a smaller struct lacks, never moves an old field; a mod wanting `cIOptionsAPIMods2` falls back to level 1 when `QueryInterface` fails |
 | Two copies of the plugin; game other than 641 | Both load, as the loader skips only a path it has already (seen in game, 2026-12-19, with a probe in both folders). The first claim at equal version wins (`gzcom-services.md` 1.1); only the first copy to start runs Mod Options (a named object per process), and each lists the other without a switch: "Another copy of SC4 Options API is installed here. Keep one: two copies change the same settings." Without 641 registrations are kept and no window shows |
 
@@ -393,15 +408,15 @@ row, in display order, named by its **ID**: 1 to 64 of `A-Z a-z 0-9 . _ -`, uniq
 | Field | Value | Meaning |
 |---|---|---|
 | `Format` | `1`, required | Breaking generation; a reader that does not know it skips the declaration. Raised only if old readers would misread a file, which 4.6 prevents |
-| `Name` | text, at most 64 bytes | Shown in the list; default the DLL's name |
+| `Name` | text, at most 64 bytes | Shown in the list and on the page, and used in the page's sentences; default the DLL's name |
 | `Description` | text, R, at most 600 bytes in all | Shown with no row under the pointer; a paragraph per line |
 | `Dll` | file name; required in built-in entries | Matched against `OriginalFilename`, else the file name, ignoring case. A mismatch in a file beside a DLL skips the declaration |
 | `MinimumVersion`, `MaximumVersion` | `a.b.c.d`; missing parts 0 in the minimum, 65535 in the maximum | Compared with the numeric `FILEVERSION`. With either given, a DLL outside the range or without a version resource gets its page read-only with a note (6.4) |
 | `DllSha256` | 64 hexadecimal digits, R | The builds the declaration was checked against, for DLLs without a version resource. With it given, any other build gets its page read-only with the same note. Hashed with Windows' CNG (`BCryptCreateHash`) only for entries that ask |
 | `Revision` | whole number, default 1 | Picks between two declarations of one rank |
-| `MinimumLevel` | whole number, default 1 | An older plugin lists the mod without settings |
+| `MinimumLevel` | whole number, default 1 | An older plugin lists the mod among those with settings, its page showing only that it needs a newer SC4 Options API (4.6) |
 | `File`, `Section`, `Effect`, `EffectNote`, `MatchCase`, `AddKey`, `Required`, `CommentsAfterValues` | as in 4.4 | Defaults for every row. `File` defaults to `<DLL name>.ini`, so a mod that hard-codes its ini's name gives it here, or a renamed DLL would send its edits to a file the mod never reads |
-| `FileRequired` | `yes`, `no` (default) | The mod does not run without its file: a missing file adds a host row "Create <file> with the settings below" (6.3) |
+| `FileRequired` | `yes`, `no` (default) | The mod does not run without its file, the one its first storing row names: missing and possible to make, it adds a host row "Create <file> with the settings below" (6.3) |
 | `CreateFile` | `Declaration` (default), `PacnewOnly`, `Never` | How a missing file may be made at shutdown: from `_sc4pacnew` else the declaration; only from `_sc4pacnew`; never (rows read-only) |
 | `NeededBy` | text | Shown in the warning before the DLL is switched off (6.5) |
 
@@ -421,12 +436,12 @@ row, in display order, named by its **ID**: 1 to 64 of `A-Z a-z 0-9 . _ -`, uniq
 | `BlockedByKey` | storing, R | 2.5 |
 | `Indent` | all | 0 (default) to 2 steps of 12 pixels, for sub-options |
 | `LaunchSwitch` | storing but Flags, R | a switch name without its dash; aliases, the first present wins |
-| `Hidden` | storing | `yes`: never shown, always written with its default when missing |
-| `Required` | storing | `yes`: added with its default whenever the file is written and lacks it |
-| `AddKey` | storing | `no`: never added to an existing file; a missing key makes the row read-only |
+| `Hidden` | storing | `yes`: never shown; added with its default whenever the file is written and lacks it, as `Required` |
+| `Required` | storing | `yes`: added with its default whenever the file is written and lacks it (6.2 rule 8) |
+| `AddKey` | storing | `no`: never added to a file, `Required` and `Hidden` keys included, nor written into one created from the declaration; a missing key makes the row read-only |
 | `MatchCase` | storing | `yes`: key names, values and Flags names compare with case |
 | `CommentsAfterValues` | storing | `Drop` (default), `Keep`: `Keep` when the mod's reader cuts `; note` after a value, as scvk, SCD3D11 and DoE's `[LotDemolition]` do (6.2 rule 7) |
-| `MinimumLevel` | all | an older plugin shows the row read-only |
+| `MinimumLevel` | all | an older plugin shows the row's label alone, read-only (4.6) |
 | `On`, `Off`; `ReadOn`, `ReadOff` | Checkbox | the words written, default `true`, `false`; comma lists of further words read. A word in both, or `On` read as off, makes the row invalid |
 | `Choice` | Choice (R, 2 to 64), Number (R, 0 to 16 named values) | `<value>` or `<value>\|<label>`, split at the first `\|`; the value printable ASCII without `\|` or `,`, at most 64 bytes |
 | `Flag` | Flags (R, 1 to 32) | `<name>` or `<name>\|<label>`; the name printable ASCII without spaces, `\|` or the separator, at most 64 bytes; an empty label (`KickOut\|`) keeps the name when the file holds it but shows no checkbox |
@@ -446,17 +461,20 @@ row, in display order, named by its **ID**: 1 to 64 of `A-Z a-z 0-9 . _ -`, uniq
 | A Number outside the range | The value, "Beyond what this menu offers (1 to 120). It stays until you change it." | Only if changed, then clamped |
 | A Number with more decimals than `Decimals` (`7.5` for a whole number) | The value as written, "More precise than this menu offers. It stays until you change it." | Only if changed |
 | A Choice value not listed | An extra entry "Other: dracula", selected | Only if another is picked |
-| A Flags name not declared | The names, read-only: "The file lists 'Parks', which this menu does not know." | Never |
-| Anything else (`60 ; note`, `True` under `MatchCase`) | `WhenMissing`, "The file holds '60 ; note', which <mod> does not read. Choose a value to fix it." | Only if changed |
+| A Flags name not declared | The names, read-only: "The file lists 'Parks', which this menu does not know, so Mod Options leaves it alone." | Never |
+| Anything else (`60 ; note`, `True` under `MatchCase`) | `WhenMissing`, "The file holds '60 ; note', which <mod> does not read. Choose a value to fix it." | Only if changed. Picking `WhenMissing` itself is no change, as the row shows it already, so only another value fixes the line (a known limit) |
+
+A note on the file's value shows in the description until the row is changed, and not at all
+while the queue holds a value for the key, which the row then shows (6.3).
 
 ### 4.6 Errors and forward compatibility
 
 | Problem | Result |
 |---|---|
-| No `[OptionsAPI]` first, `Format` missing or unknown, a header field given twice, a header line over 4 KiB, not UTF-8, over 256 KiB or 400 rows, `Dll` mismatch | Not used; the next source down is tried; a Note names file and line |
-| Header `MinimumLevel` above the plugin's | Listed without settings: "These settings need a newer SC4 Options API." |
+| No `[OptionsAPI]` first, `Format` missing or unknown, a header field given twice, a header line over 4 KiB, not UTF-8, over 256 KiB or 400 rows, `Dll` mismatch; a file that cannot be read | Not used; the next source down is tried, and its settings shown; a Note names the file and the first problem's line and field: "X.OptionsAPI.ini was not used: line 3, ... See SC4OptionsAPI.log.", or "X.OptionsAPI.ini could not be read (the file is in use, error 32), so it was not used." |
+| Header `MinimumLevel` above the plugin's | Listed among the mods with settings, its page holding no rows, only the note "These settings need a newer SC4 Options API." |
 | A row invalid: a required field missing, a field twice, a line over 4 KiB, a bad `Default`, `Minimum` above `Maximum`, too many steps, a word in both `ReadOn` and `ReadOff`, an ID or key already used (the later row goes, the first stays), a second `[OptionsAPI]`, `EnabledBy` naming a later or unknown row | That row is left out; one Note: "2 settings in X.OptionsAPI.ini were left out; see SC4OptionsAPI.log." The log, and a code mod's problems text, name line and field |
-| Unknown `Kind` (`Button`, `Key`), a row's `MinimumLevel` above the plugin's; unknown field, `Style` or `Effect` word | Read-only with its `Label` and "Needs a newer SC4 Options API"; ignored (debug line), `Automatic`, `NextStart` |
+| Unknown `Kind` (`Button`, `Key`), a row's `MinimumLevel` above the plugin's; unknown field, `Style` or `Effect` word | Its `Label` alone, whatever its kind, with no control, read-only: "Needs a newer SC4 Options API." A row whose `EnabledBy` names such a row is shown so too; ignored (debug line), `Automatic`, `NextStart` |
 
 This keeps `Format=1` for good: a later level adds fields, kinds and words, never changing the
 meaning of an existing one, and a new field that changes **what is written or how it is read**
@@ -722,8 +740,9 @@ say "Takes effect at the next start". `BuildDeclaration()` gives the text to shi
 | File | Owns |
 |---|---|
 | `src/ModsService.cpp/.h` | The static class object: thread check, argument checks, `Busy`, generations, copies |
-| `src/ModRegistry.cpp/.h` | One page per DLL path: precedence, declarations, running values, launch switches; calling change functions |
-| `src/Declarations.cpp/.h`, `SettingValues.cpp/.h`, `IniDocument.cpp/.h` | Parser and validator of section 4; the value rules of 2.3 and 4.5; the line editor of 6.2 on bytes in memory, with the game's own `[Admin] Enabled` reading. All pure |
+| `src/ModRegistry.cpp/.h` | One page per DLL path: precedence, declarations, whether the build is known, the files a page reads, running values, the rows' own rule for the queue's merging; launch switches and calling change functions later |
+| `src/Declarations.cpp/.h`, `SettingKinds.h`, `SettingValues.cpp/.h`, `IniDocument.cpp/.h` | Parser and validator of section 4 and the kinds it knows; the value rules of 2.3 and 4.5; the line editor of 6.2 on bytes in memory, with the game's own `[Admin] Enabled` reading. All pure |
+| `src/SettingsPage.cpp/.h`, `SettingsSave.cpp/.h` | A page's rows and host notes from its declaration and its files' bytes, greying, Default Settings, changed and waiting rows (4.5, 7.4, 7.5); what Accept writes or queues for one file, the switch folded in (6.2, 6.3, 6.5). Both pure |
 | `src/FileHash.cpp/.h` | SHA-256 through CNG, for `DllSha256` |
 | `src/BuiltInDeclarations.cpp/.h` | The compatibility set and our own entry as text (6.4); the needed-by table (6.5) |
 | `src/WindowsText.cpp/.h` | UTF-8 to and from UTF-16 and ANSI, the game's UTF-8 path texts, path names compared as NTFS does, Windows errors in words |
@@ -742,7 +761,8 @@ main thread and runs the journal and crash recovery; PreFrameWorkInit scans DLLs
 PostAppInit listens for the view messages and registers the `ModOptions` cheat code (7.1);
 PreAppShutdown stops change functions; a new PostAppShutdown flushes the queue); `UIScripts`
 (`MAXIMUM_SCRIPTS` 8 to 12, a parent parameter on `CreateWindowFromUIScript`, `toolbar.md` 3 step
-3); `DropdownLists`, `SliderSteps` (the pool's IDs); `Logger` (`LogSetLevel`). The window script,
+3); `DropdownLists`, `SliderSteps` (the pool's IDs); `Logger` (`LogSetLevel`, `IsLogOpen`,
+`GetLogLevel`, `GetLogLevelName`). The window script,
 about 255 controls against the largest stock script's 234 (no limit was found, `controls.md` 7),
 is generated into a string that lives for the process: the hook keeps scripts by address, and a
 concatenated MSVC literal stops at 65535 bytes (`controls.md` 3).
@@ -759,46 +779,81 @@ Each rule is a case in `tests/`, on the research's eighteen made-up files and te
 (`existing-mods.md` 5), read back by boost, mINI, IniReader, GetPrivateProfile and the game's rules.
 
 1. **Read whole, as bytes.** Over 1 MiB, UTF-16 (`FF FE`, `FE FF` or any NUL), a read-only
-   attribute, access denied or a lock make the rows read-only with the reason.
+   attribute, access denied or a lock make the rows read-only, each with the reason ("X.ini is
+   read-only."), and the page's note says what that stops: "X.ini cannot be read (the file is in
+   use, error 32), so its settings cannot be changed here." When the file is the DLL's loader
+   ini, whose switch is saved in it too, one note says both, "SC4AutoSave.ini is read-only, so its
+   settings cannot be changed and the mod cannot be switched here. Clear its read-only attribute
+   in its Properties to change them.", and the switch's own note for it is left out (7.4); our own
+   page has no switch, so its note for `SC4OptionsAPI.ini` names the settings alone. Access
+   denied is known only from a refused read: no file is opened for writing to ask, as that can
+   wake a mod's file watcher.
 2. **A UTF-8 byte order mark is kept, never added or removed.** With a section on line 1 behind it
-   the page warns "This file starts with a byte order mark, which some mods cannot read."
+   the page warns "X.ini starts with a byte order mark, which some mods cannot read."
 3. **Each line keeps its own ending.** A new line takes the file's first ending, LF in a file
    without one; a missing final newline stays missing unless a line is appended.
 4. **Encoding.** Bytes in, UTF-8 to the window (the UI is UTF-8, `controls.md` 3). In a file that
-   is not valid UTF-8 other bytes show as `?`, and a Text row holding them is read-only. A
-   non-ASCII Text value is written only into a file that already holds UTF-8 (a byte order mark, or
-   a valid multi-byte sequence); elsewhere it is refused on its row: "X.ini does not hold UTF-8
-   text, so only plain ASCII can be saved here." No code-page conversion (2.2, later).
+   is not valid UTF-8 other bytes show as `?`, and a Text row holding them is read-only ("X.ini
+   holds text here that is not UTF-8, so Mod Options leaves it alone."). A non-ASCII Text value
+   is written only into a file that already holds UTF-8 (a byte order mark, or a valid multi-byte
+   sequence); elsewhere it is refused on its row: "X.ini does not hold UTF-8 text, so only plain
+   ASCII can be saved here." A file the close creates holds UTF-8 only when it is copied from an
+   `_sc4pacnew` that does, so its rows say "X.ini is created from X_sc4pacnew.ini, which holds no
+   UTF-8, so only plain ASCII can be saved here." or, made from the declaration, "X.ini is
+   created as plain ASCII, so only plain ASCII can be saved here." The field and Accept use the
+   same sentence. No code-page conversion (2.2, later).
 5. **Lines** are blank, comment (`;` or `#` first after spaces), section (trimmed line `[Name]`,
    untrimmed inside the brackets), key (text before the first `=`, trimmed), or stray. Section
    and key names ignore ASCII case unless `MatchCase`, which covers section names too, as boost
-   and DoE compare them with case. The first exact section's first matching key is the value. A header matching only after trimming inside
-   (`[ AutoSave ]`), or with text after its `]` (`[AutoFinance] ; note`), makes its rows read-only:
-   the game ignores such text (`existing-mods.md` 4), but DoE's `HeaderName` needs the trimmed
-   line to end in `]` and would not see the section at all (`IniSections.h`).
+   and DoE compare them with case. The first exact section's first matching key is the value. A
+   header matching only after trimming inside (`[ AutoSave ]`), or with text after its `]`
+   (`[AutoFinance] ; note`), makes its rows read-only ("The [AutoSave] line in X.ini has spaces
+   inside its brackets or text after them, so <mod> may not see that section. Mod Options leaves
+   it alone."): the game ignores such text (`existing-mods.md` 4), but DoE's `HeaderName` needs
+   the trimmed line to end in `]` and would not see the section at all (`IniSections.h`).
 6. **The target section twice, or the target key twice in it,** makes that row read-only: readers
-   disagree on which counts. Other duplicates, stray lines and a byte order mark are reported on
-   the page and do not stop a write.
+   disagree on which counts ("X.ini has [AutoSave] more than once, and mods disagree on which
+   counts, so Mod Options leaves it alone.", or "has IntervalInMinutes more than once in
+   [AutoSave]"). Other duplicates, stray lines and a byte order mark are reported on the page and
+   do not stop a write: "X.ini has a line that is not a setting (line 3). It stays as it is.",
+   "X.ini has lines that are not settings (line 4, line 9). They stay as they are." (five numbers
+   at most, then "and 2 more"), "X.ini has a section more than once (line 12). Mod Options leaves
+   the settings in it alone.", or for several sections "has sections more than once (...). Mod
+   Options leaves the settings in them alone." While a file is missing its rows read sc4pac's
+   copy when one loads, and the reasons of rules 5 and 6 then name the copy.
 7. **Change a value in place:** the bytes from the first non-space after `=` to the line's end
    change; indentation, the key's spelling and the spaces around `=` stay. Under
    `CommentsAfterValues=Keep` a comment after the value (from its first `;` or `#`) is kept, one
    space before it, none before it for an empty value, so emptying and filling a value never
-   grows the line. Under `Drop` it is dropped and logged: that row's reader does not cut comments,
-   so it already read the comment as part of the value (`existing-mods.md` 3), and dropping it
-   repairs the line.
+   grows the line. Under `Drop` it is dropped: that row's reader does not cut comments, so it
+   already read the comment as part of the value (`existing-mods.md` 3), and dropping it repairs
+   the line.
 8. **A missing key** (unless `AddKey=no`) goes right after a commented-out line for it in its
    section (`;MaxFPS=0`, `; MaxFPS = 0`), else after the section's last non-blank line, where a
    block of comments right above the next header with a blank line above it belongs to that next
    section (`[A] x=1 (blank) ; about B [B]` puts the key after `x=1`); a missing section is
    appended after a blank line, never a second one of the same name. **Required and Hidden keys**
-   a file lacks are added with their defaults whenever it is written (unless `AddKey=no`), which
-   repairs partial SC4AutoSave and Query UI Hooks files. **Unchanged values are never written**,
-   so a mod watching its file time (DoE) sleeps on.
-9. **Re-read just before writing.** A key that differs from what the window loaded was changed
-   meanwhile (Radio Station, TimeControl, Notepad, `channel-sweep.md` 8): it is left as written and
-   reported; every other edit applies to the file as it is now. Then **check the new text** by
-   parsing it again: every edited key reads back as intended by its row's rules (kind, range,
-   names) and no other line differs, or nothing is written (AMF's rule, `menu-precedents.md` 13).
+   a file lacks are added with their defaults whenever it is written for something else (unless
+   `AddKey=no`), now or at the close alike, which repairs partial SC4AutoSave and Query UI Hooks
+   files; a key the file holds keeps its value. **Unchanged values are never written**, by the
+   row's rules (a file's `1` is a checkbox's `true`), so a mod watching its file time (DoE)
+   sleeps on.
+9. **Re-read just before writing.** A key that differs from what the window loaded (whether it is
+   there, and its text after the row's comment rule) was changed meanwhile (Radio Station,
+   TimeControl, Notepad, `channel-sweep.md` 8): it is left as written and reported,
+   "<Name>: IntervalInMinutes in SC4AutoSave.ini was changed by another program while Mod Options
+   was open, so it was left as that program wrote it."; every other edit applies to the file as it
+   is now. A `Required` or `Hidden` key that program removed is put back at its default by rule 8
+   when the file is written, and the notice says so instead: "<Name>: IntervalInMinutes in
+   SC4AutoSave.ini was removed by another program while Mod Options was open, so its default, 15,
+   was put back." This check runs at Accept only: a queued edit is written at the close even if
+   another program changed its key since (a known limit). Then **check the new text** by parsing
+   it again: every edited key reads back as intended by its row's rules (kind, range, names), the
+   switch by the game's rule, and no other line differs, or nothing is written (AMF's rule,
+   `menu-precedents.md` 13): "The change did not read back as intended, so X.ini was left as it
+   was." ("is not created with it" for a file the close would create). A file that appeared or
+   went since the window opened is refused whole, as the page showed another: "X.ini was removed
+   while Mod Options was open. Open Mod Options again to see it as it is now." ("appeared").
 10. **Backups** in `<user folder>\SC4OptionsAPI\Backups\<Game|User>\`, which no watcher sees:
     `X.original.ini` before the first edit ever, `X.previous.ini` before every write, each through
     a temporary file and a rename in that folder. **No backup, no write** (G13): when the backup
@@ -833,47 +888,84 @@ either. Both go to the queue.
 
 | A missing `X.ini` with | The page | At PostAppShutdown |
 |---|---|---|
-| `X_sc4pacnew.ini` | "X.ini is missing, so X runs without its settings. sc4pac installed X_sc4pacnew.ini; your changes create X.ini from it when the game closes." Values from it, editable | Copied from the current `_sc4pacnew`, never renamed, so sc4pac's uninstall and repair keep working (`channel-sweep.md` 3); edits and required keys applied; `CREATE_NEW` |
-| Nothing, `CreateFile=Declaration` | "X.ini does not exist yet. Your changes create it when the game closes." Values at `WhenMissing` | `; Created by SC4 Options API`, then each section with every row's key at the value the page showed (`WhenMissing` unless changed), so the file changes nothing but the player's edits |
-| Nothing, `PacnewOnly` or `Never` | "X.ini is missing, and X needs the one it ships with. Reinstall X to get it back." Read-only | Nothing |
+| A usable `X_sc4pacnew.ini` (one the editor loads, without a byte order mark hiding a loader ini's `[Admin]`), `CreateFile` not `Never` | "X.ini is missing, so X runs without its settings. sc4pac installed X_sc4pacnew.ini; your changes create X.ini from it when the game closes." Values from it, editable | Copied from the current `_sc4pacnew`, never renamed, so sc4pac's uninstall and repair keep working (`channel-sweep.md` 3); edits and required keys applied; `CREATE_NEW`. A copy gone by then: made from the declaration's keys under `CreateFile=Declaration`, else from the mod's switch alone when the item holds one, its settings changes dropped (6.5), else the item is dropped. A copy there that cannot give the file (over 1 MiB, UTF-16 or NUL bytes, and for an item with the mod's switch anything of 6.5) goes the same way, but an item with neither the switch nor the declaration's keys waits for it. A row with `AddKey=no`, editable while the copy holds its key, is left out of a file made from the declaration's keys and said: "The change to Fixed in [Main] of X.ini was dropped: X_sc4pacnew.ini, which it was to be created from, was gone, so X.ini is created without Fixed, and X does not want it added." |
+| No usable copy, `CreateFile=Declaration` | "X.ini does not exist yet. Your changes create it when the game closes." Values at `WhenMissing`, or a copy's that loads but cannot be used; a row with `AddKey=no` read-only, as the declaration's keys leave it out whatever such a copy holds: "X.ini is created without Fixed, and X does not want it added, so Mod Options leaves it alone." Nor do such a copy's own lines (a section twice, an unusual header, a key a row gives way to) make a row read-only, as the file is not made from them | `; Created by SC4 Options API`, then each section with the key of every row that is not `Hidden` and may add its key, at the value the page showed, the player's edits in place, then the `Required` and `Hidden` keys still missing at their defaults, so the file changes nothing but the player's edits |
+| `PacnewOnly` without a usable copy, or `Never` | "X.ini is missing, and X needs the one it ships with. Reinstall X to get it back." Rows read-only: "X.ini is missing." | Nothing, but a switch (6.5) |
 
-A file is created only when the player changed a row, or ticked the host row "Create X.ini with
+A file is created only when the player changed a row, ticked the host row "Create X.ini with
 the settings below" of a `FileRequired` page, which repairs a never-renamed sc4pac install
-(SC4AutoSave shows an error box at every start without its file, `channel-sweep.md` 4). A mod
-that is not loaded gets a host Note: "X is not running, so changes to it are saved when the game
-closes." **Rows saved at shutdown** show `*` and "Takes effect at the next start: X.ini is written
-when the game closes."; their mods are not told (2.4, decision 1).
+(SC4AutoSave shows an error box at every start without its file, `channel-sweep.md` 4), or
+switched the mod off (6.5). The host row comes first on such a page while the file is missing and
+can be made, described "X does not run without X.ini. Ticked, Accept creates it when the game
+closes, from sc4pac's copy when there is one."; it is read-only without a session, for a build
+the declaration does not know, and while the queue cannot be saved. Ticking it and unticking it
+are both changes: unticked, it takes back a creation an earlier Accept asked for. A mod that is
+not loaded and shows rows kept in its loader ini gets a host Note: "X is not running, so changes
+to it are saved when the game closes."; its other files are written at Accept as any mod's.
+**Rows saved at shutdown** show `*` while they differ from the running value, and "Takes effect at
+the next start: X.ini is written when the game closes." ("is created" for a file the close
+makes); their mods are not told (2.4, decision 1).
 
 **The queue** is `<user folder>\SC4OptionsAPI\Pending.ini`, outside both Plugins folders, rewritten
 at each Accept through a temporary file and `MoveFileExW(MOVEFILE_REPLACE_EXISTING |
 MOVEFILE_WRITE_THROUGH)`; no watcher sees that folder. It is the one place chosen values wait
 outside a mod's own ini (decision 1), and it holds values, not copies of files: one item per target
-file, with the DLL it belongs to, its source when the file is to be created (`_sc4pacnew` or the
-declaration), its edits as section, key and value, and its Required and Hidden keys, added only
-where the file lacks them. A file that does not exist yet holds, for merging, what the page shows
-for it: the `_sc4pacnew` value, else `WhenMissing`.
+file, with the DLL it belongs to, its source when the file is to be created (`_sc4pacnew`, the
+declaration, or a switch's edit alone, 6.5), its edits as section, key and value with the row's
+`MatchCase` and comment rule, the declaration's keys for a creation, and its Required and Hidden
+keys, added only where the file lacks them. A file that does not exist yet holds, for merging,
+what the page shows for it: the `_sc4pacnew` value when the copy loads, else `WhenMissing`.
 
 - **Merging** (G10, pure, tested): a new edit replaces an earlier one of the same key; an edit back
-  to what the file holds removes it; an item left without edits goes, and so does a creation whose
-  only edit was `Enabled=false` once that mod is switched back on. Off then on, on then off, and a
-  later opening undoing an earlier Accept all end where the player left them. The page shows every
-  file as it will be after the queue.
+  to what the file holds removes it, at Accept by the rules of the row that made it (a file's `1`
+  holds a checkbox's `true`) and the switch by the game's rule; an item left without edits goes,
+  and so does a creation whose only edit was `Enabled=false` once that mod is switched back on.
+  Off then on, on then off, and a later opening undoing an earlier Accept all end where the player
+  left them. The page shows every file as it will be after the queue.
+- **Each opening** puts an item an earlier session left, its edits, created keys and required
+  keys alike, under the rules of the rows it names (their spelling of section and key,
+  `MatchCase`, comment rule and spelling of the value), as the declaration may have changed since,
+  so the page shows what the close writes and the close writes each key where the mod reads it;
+  the next Accept that saves the queue saves the item so.
 - **PostAppShutdown** applies it: the app's own PreAppShutdown, which runs after every
   PreAppShutdown hook, has stopped both watchers (`gzcom-services.md` 2.1). Each item is checked
   first, in this order (G11): its DLL gone drops it with a log line; a target file that exists
   now (the player renamed `X_sc4pacnew.ini`, as sc4pac's notes ask) is edited in place, whatever
-  the creation source was; a creation whose source is gone is built from the declaration when
-  `CreateFile=Declaration`, else dropped with a log line; any other creation is built from its
-  source as it is now. Writes follow 6.2. A failed item stays queued and is reported at the next
-  start.
+  the creation source was; one to be edited in place that is gone since Accept (the loader ini
+  of a DLL that does not run) is made again from the mod's switch alone when the item holds it,
+  any settings changes beside it dropped (6.5), else dropped with a log line; a creation whose
+  source is gone, or whose `_sc4pacnew` copy cannot give the file (for an item with the mod's
+  switch anything of 6.5, for any other a copy no try can read as it is: over 1 MiB, UTF-16 or
+  NUL bytes), is built from the declaration's keys when the item kept them
+  (`CreateFile=Declaration`), else from its switch alone when it holds one, any settings changes
+  beside it dropped (6.5), else dropped with a log line, or for a copy that is there, kept
+  queued for it; a creation from the edits writes the switch alone, never a partial settings
+  file, and one without a switch is dropped; any other creation is built from its source as it
+  is now. Settings changes a file of the switch alone leaves out leave Pending.ini first: it is
+  saved without them before the file is created, so neither a crash nor a Pending.ini that
+  cannot be saved afterwards brings them back to be written into the bare file at the next
+  start. When that save fails, nothing is created this time and the item stays queued whole:
+  "X.ini was not created this time, as Pending.ini could not be saved first: <reason>." An item
+  that kept the declaration's keys (`CreateFile=Declaration`) never has a key added that the mod
+  does not want added: those keys and its `Required` and `Hidden` keys name every key it may add,
+  so an edit of any other key (a row with `AddKey=no`, saved from a copy that held it) is left
+  out of a file made from the declaration's keys, and dropped from one that lacks the key, each
+  with a sentence ("The change to Fixed in [Main] of X.ini was dropped: X.ini has no Fixed, and X
+  does not want it added."), so a Pending.ini that lags behind such a file never adds it later
+  either. Writes follow 6.2, but a key someone changed since Accept is not checked for (6.2 rule
+  9). A failed item stays queued and is reported at the next start.
 - **AbortiveQuit** writes nothing: nothing shows the watchers are stopped on that path.
 - **What the close found** that the player must hear (a dropped item, a write that went to the
   VirtualStore, a problem) is kept in `<user folder>\SC4OptionsAPI\LastClose.ini` for the next
   start's Options API page, which reads and deletes it.
 - **A Pending.ini that cannot be read now** (in use, access denied) stays where it is and the
   session keeps the queue read-only: nothing is switched or queued until the next start reads
-  it, as a change waiting in it could undo the player's. One that is not a queue this plugin
-  wrote is set aside as `Pending.unreadable.ini`.
+  it, as a change waiting in it could undo the player's. Every checkbox is greyed, and every row
+  whose save waits for the close (a missing file, or the loader ini of a DLL that does not run)
+  is read-only: "Pending.ini could not be read at this start, so changes that wait for the game
+  to close cannot be kept until the next start. The Options API page says why." Files written at
+  Accept are not held back. One that is not a queue this plugin wrote is set aside as
+  `Pending.unreadable.ini`.
 - **Whatever remains queued after a session** is tried at the next start, after a crash as
   after a close whose writes failed, under the start's rule below.
 
@@ -888,11 +980,32 @@ again in place from its item, still queued, under the same record. Both recovery
 what the file holds to `Backups\<Game|User>\X.torn.ini`. A creation's file that is not the start
 of the bytes built again from its item, or is longer than the record says, was put there since
 (the player renamed `X_sc4pacnew.ini` over it, say): it is kept, the record goes, and the queued
-change is made in it in place. A target that cannot be read now (in use, access denied) keeps
-its record for the next start. While `Writing.ini` holds a record, nothing else is written,
-neither at Accept nor at the close ("an earlier save is not finished"), so a kept record is never
-replaced by another write's; the Options API page then says the waiting changes are tried again
-at the next start.
+change is made in it in place, the item whole, as the file there takes its settings changes as
+any file does. Other bytes count as its start too, whatever became of the copy since: those the
+close builds for the whole item; for an item with the mod's switch, the file of its switch
+alone; for one that was to be made from the copy and kept the declaration's keys, the file those
+make; and NUL bytes alone, no longer than the record, which a power cut leaves and the editor
+refuses. A copy back by now then makes it whole from the copy, rather than leaving a bare or
+partial start for the item's changes to be written into. A creation still made from the switch
+alone is made whole as the close made it, without an `Enabled=true` the start holds back (below),
+once Pending.ini holds its item reduced to the switch, as at the close. A Pending.ini that cannot
+be saved then keeps the record for the next start, as does a target that cannot be read now (in
+use, access denied). One limit is known: a crash right after Pending.ini is saved with an item
+reduced to its switch, before the report naming the settings changes it dropped is kept
+(`LastClose.ini`) or shown (the page at the start), loses that sentence, and the next start makes
+the file of the switch alone without saying so, though nothing dropped comes back. Three more
+are known, each needing a crash or a file changed during play, and none bringing back a dropped
+change: a torn creation whose first bytes landed and whose tail is NUL counts as another file,
+so its switch is retried in place at every start and close, which the editor refuses; a key the
+mod does not want added (`AddKey=no`) is guarded at the close only for items that kept the
+declaration's keys, not for an in-place item whose file lost the key since Accept, nor after a
+switch saved outside its settings (an unknown build) emptied a queued creation's keys; and a
+Pending.ini that cannot be saved after such a key was left out says the drop twice, at the close
+and at the next start. While
+`Writing.ini` holds a record,
+nothing else is written, neither at Accept nor at the close ("an earlier save is not finished"),
+so a kept record is never replaced by another write's; the Options API page then says the
+waiting changes are tried again at the next start.
 
 **Seen in game on 2026-12-19** (plan step 5, Debug build with the launch switch
 `-OptionsAPITearWrite`, which ends the process halfway through the next ini write): the probe's
@@ -907,7 +1020,8 @@ in the loader ini of a DLL that is not in the COM library list: the loader may h
 DLL, which would stay unloaded but enabled until the first name change loads it mid-session. Those
 wait for this session's PostAppShutdown, the list showing "(on at next start)". A mod that read
 its file before our OnStart (in its constructor or `OnStart`, as Query UI Hooks does) runs this
-session on the old values and gets the recovered file at the next start; one that reads later
+session on the old values and gets the recovered file at the next start, though its page shows
+the recovered values as the running ones (2.4); one that reads later
 (SC4AutoSave, in PostAppInit) gets it now (G8). The Options API page says "3 changes from the last
 session were saved at this start. Mods that started before SC4 Options API use them from the next
 start." Seen in game on 2026-12-19: after a kill, the start created a probe's loader ini before
@@ -943,25 +1057,32 @@ permissions."
 Each entry is declaration text in `BuiltInDeclarations.cpp`, using only key names, ranges and
 spellings read in each mod's source, no code (DoE is GPL-3.0-only). A version outside an entry's
 range, or a build not in its `DllSha256` list, shows its values read-only: "This version of X
-(1.3.0) is not one SC4 Options API knows, so its settings are shown but cannot be changed here."
-(`existing-mods.md` 8). A mod's own file replaces its entry.
+(1.3.0.0) is not one SC4 Options API knows, so its settings are shown but cannot be changed
+here.", or for a DLL without a version resource "This build of X is not one SC4 Options API
+knows, so ..." (`existing-mods.md` 8). Each row's reason is "This version of X is not one SC4
+Options API knows." ("This build of X" without a version resource), and the mod's switch then
+writes `[Admin] Enabled` alone
+(6.5), so nothing of the declaration reaches that build's file. A DLL that cannot be hashed counts
+as unknown. A mod's own file replaces its entry.
 
 | Mod | Entry |
 |---|---|
 | SC4AutoSave 1.2.x | 4.7 |
-| SC4QueryUIHooks 2.7.x | `[QueryUIHooks]`, `File=SC4QueryUIHooks.ini` (hard-coded, `FileSystem.cpp:29`), IniReader, read in `OnStart` (`QueryUIHooksDllDirector.cpp:246-252`), `NextStart`: `EnableOccupantQuerySounds` Checkbox "Play query sounds", default `true`, `ReadOn=on,enabled,1`, `ReadOff=off,disabled,0`; `LogBuildingPluginPath` hidden, `false` (the sound key applies without it, but the reader logs an error, `existing-mods-check.md`) |
+| SC4QueryUIHooks 2.7.x | `[QueryUIHooks]`, `File=SC4QueryUIHooks.ini` (hard-coded, `FileSystem.cpp:29`), IniReader, read in `OnStart` (`QueryUIHooksDllDirector.cpp:246-252`), `NextStart`: `EnableOccupantQuerySounds` Checkbox "Play query sounds", default `true`, `ReadOn=on,enabled,1`, `ReadOff=off,disabled,0`, `Required=yes`; `LogBuildingPluginPath` hidden, `false`. The reader logs an error for each missing key (`existing-mods-check.md`), so both are added at their defaults whenever the file is written, which repairs a partial file; the sound key applies without the other |
 | SCD3D11 0.5.x | `[SCD3D11]`, the file named after the DLL (`FileSystem::GetDllIniFilePath`), read in `OnStart` through IniReader and its own lower-casing that cuts at `;` and `#` (`Settings.cpp:73-86`): `On=on`, `Off=off`, `ReadOn=true,enabled,1`, `ReadOff=false,disabled,0`, `CommentsAfterValues=Keep`, all `NextStart`, each with the switch of its name, which wins. A Note: "These apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer." `LiveShadows` Checkbox, default `off`; `VSync` Checkbox, default `on`; `MaxFPS` Number field "Frame rate limit", 10 to 1000, names `screen` "Twice the display's refresh rate (VSync off only)" and `off` "No limit", default `screen` |
-| SC4RenderServices 0.9.x | `[SC4RenderServices]`, `File=SC4RenderServices.ini` (hard-coded, `RenderServicesDirector.cpp:27`), mINI, read in `OnStart` (`RenderServicesDirector.cpp:104-125`), `NextStart`, `NeededBy=Plop and Paint, Terrain Extensions and Zoning Extensions use its services.`: `UIScale` slider "Panel scale" 0.50 to 3.00 step 0.05, default `1.00` (the ini's documented range; the code clamps to 0.25 to 4.0); `FontSize` slider "Font size", px, 8.0 to 32.0 step 0.5, default `13.0`; `Theme` dropdown `dark`, `light`, `classic`, default `dark`, others shown as "Other" |
+| SC4RenderServices 0.9.x | `[SC4RenderServices]`, `File=SC4RenderServices.ini` (hard-coded, `RenderServicesDirector.cpp:27`), mINI, read in `OnStart` (`RenderServicesDirector.cpp:104-125`), `NextStart`, `NeededBy=Plop and Paint, Terrain Extensions and Zoning Extensions use its services.`: `UIScale` slider "Panel scale" 0.50 to 3.00 step 0.05, default `1.00` (the ini's documented range; the code clamps to 0.25 to 4.0); `FontSize` slider "Font size", px, 8.0 to 32.0 step 0.5, default `13.0`; `Theme` dropdown `dark`, `light`, `classic`, default `dark`, any other shown as "Other: <value>" |
 
 **Department of Efficiency** covers everything DoE's own window offered (decision 2, `OptionsModel.h`
 65-84), since that window no longer opens. Header: `Dll=DepartmentEfficiency.dll`,
 `DllSha256=aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693` (the release DLL in the
-author's repository at 1.0.3, `release/`, which the sc4pac channel's pin matches). DoE's
+author's repository at 1.0.3, `release/`, which the sc4pac channel's pin matches),
+`File=DepartmentEfficiency.ini`, `FileRequired=yes`, `CreateFile=PacnewOnly`, `Effect=Now`. DoE's
 `BUILD_PROVENANCE.md` says GitHub's primary 1.0.3 zip was replaced on 2026-11-29 by an attested
 rebuild of the same source, which need not be byte-identical; its DLL's hash is added once step 7
-has checked that build, and until then a player with it gets the read-only page, `File=DepartmentEfficiency.ini`, `FileRequired=yes`, `CreateFile=PacnewOnly`,
-`Effect=Now`. DoE re-reads its file whenever the write time changed, each section on its own
-schedule, so `Now` needs no code, and each section's `EffectNote` says when:
+has checked that build, and until then a player with it gets the read-only page ("This build of
+Department of Efficiency is not one SC4 Options API knows, ..."). DoE re-reads its file whenever
+the write time changed, each section on its own schedule, so `Now` needs no code, and each
+section's `EffectNote` says when:
 
 | Section | Read again (`Plugin.cpp`) | `EffectNote` |
 |---|---|---|
@@ -1017,10 +1138,21 @@ for a missing key where it differs:
 | BudgetLimit | LotDemolition, `LimitMonthlyBudget` | Checkbox | | false | | |
 | Budget | LotDemolition, `MonthlyBudget` | Number, field, § a month | 0 to 2000000000, step 1000 | 1000 | | BudgetLimit |
 
-Labels of the rows DoE's own window did not name: UtilityWatch "Watch power, water and
+Each row's label is the one DoE 1.0.3's own window gave it, read from the English texts of its
+`release/DepartmentEfficiency.dat` (`OptionsModel.h` names the options), spelling included
+("Consider power plant aging", "Manage neighbor deals", "Manage Electricity Deals", "Monthly
+budget"), so a player who knows that window or DoE's README finds each setting under the same
+words. Two adjustments: that window labelled both reserves "Safety margin", each under its
+family, so here they are "Safety margin (education)" and "Safety margin (health)", which read
+apart wherever labels are listed; and DestroyedDays and AbandonedDays keep its "Wait" with
+`Unit=days`, as their keys count days where its window counted months (`OptionsModel.h:157-159`).
+Labels of the rows DoE's own window did not name: FinanceMode, UtilityMode and DemolitionMode
+"Mode" (its Department active switch stood for them), UtilityWatch "Watch power, water and
 sanitation", UnifiedAuto "Allow automatic management", PlanPower "Plan power" and PlanWater "Plan
 water" (DoE's planning scope, which `powerAgingActive()` and `waterPipeProtectionActive()` need,
-`UtilityConfig.h:107-108`), AbandonedReasons "Abandoned because of". The Flags names are DoE's own
+`UtilityConfig.h:107-108`), AbandonedZones "Zones", AbandonedReasons "Abandoned because of". The
+flag labels in the table are this entry's too: DoE's window gave each zone and reason a checkbox
+row of its own. The Flags names are DoE's own
 (`LotWatch.h:216-223`, any case, `ParseNameList`); `Unknown` and `KickOut` always count
 (`kAlwaysReasons`), so they are kept when present but get no checkbox, as in DoE's window.
 
@@ -1037,18 +1169,23 @@ sanitation, Mode On and Allow automatic management, which its own Department act
 together."
 
 **When DoE changes (G4).** DoE has no version resource, so the entry lists the builds it was read
-against. Any other build, an update or a rebuild, gets the page read-only with the version note,
-so a key whose meaning or range changed is never written, and DoE's strict parser is never handed
-a value it now rejects. An updated entry can ship as `DepartmentEfficiency.OptionsAPI.ini` beside
-the DLL, which outranks the built-in one (2.1), so a DoE release need not wait for ours. Within a
+against. Any other build, an update or a rebuild, gets the page read-only with the "This build
+of ..." note, and its switch is written alone, so a key whose meaning or range changed is never
+written, and DoE's strict parser is never handed a value it now rejects. An updated entry can
+ship as `DepartmentEfficiency.OptionsAPI.ini` beside the DLL, which outranks the built-in one
+(2.1), so a DoE release need not wait for ours. Within a
 known build every write is read back by the row's rules, which are DoE's (6.2 rule 9). A version
 resource from the author (open question 3) would replace the hash list.
 
-**Options API** (ours, first, `SC4OptionsAPI.ini`): `[Logging] LogLevel` dropdown, `debug`
-"Everything (for bug reports)", `info` "Normal", `warn`, `error`, `off` (`Logger.cpp`), default
-`info`; `Now` when the log was open at start, else `NextStart`. Notes: our version, both Plugins
-folders, changes waiting for the game to close, recovered or put back after a crash. No frame rate
-or CPU settings (decision 5).
+**Options API** (ours, first, `SC4OptionsAPI.ini`): `[Logging] LogLevel` dropdown "Log", `debug`
+"Everything (for bug reports)", `info` "Normal", `warn` "Warnings and errors", `error` "Errors
+only", `off` "Off" (`Logger.cpp`), default `info`, described "How much SC4 Options API writes to
+SC4OptionsAPI.log next to its DLL. Everything helps with a bug report."; `Now` when the log was
+opened at this start, applied once the window closes, else `NextStart`, as opening it then would
+empty it or create it in a Plugins folder. Its running value is the level the log runs at (2.4).
+Notes: our version, both Plugins folders, changes waiting for the game to close, recovered or put
+back after a crash, then what its settings page says of `SC4OptionsAPI.ini`. No frame rate or CPU
+settings (decision 5).
 
 ### 6.5 The on/off list
 
@@ -1081,7 +1218,7 @@ counts as on, and the page says "Switching the mod off here writes a clean line.
 | Change | When it is written (`false` or `true`, the whole value, by the editor of 6.2) |
 |---|---|
 | Off, DLL loaded, ini exists | At Accept, in place: the loader skips a loaded DLL's ini |
-| Off, no ini | Queued creation: from `_sc4pacnew` if there is one (a bare `[Admin]` file breaks SC4AutoSave once on again, `channel-sweep.md` 5); else from the declaration when it is `FileRequired` with `CreateFile=Declaration`; else `[Admin]` and `Enabled=false` alone, so `PacnewOnly` and `Never` are kept (DoE then runs with every section missing, which its parsers read as off) |
+| Off, no ini | Queued creation: from a usable `_sc4pacnew` if there is one, whatever `CreateFile` says (a bare `[Admin]` file breaks SC4AutoSave once on again, `channel-sweep.md` 5); else, for a switch folded into its settings (below), from the declaration's keys whenever `CreateFile=Declaration`, `FileRequired` or not; else `[Admin]` and `Enabled=false` alone, so `PacnewOnly` and `Never` are kept (DoE then runs with every section missing, which its parsers read as off) |
 | On, DLL loaded (switched off and on again in one session) | At Accept, in place |
 | On or off, DLL not loaded | Queued, written in place at PostAppShutdown (6.3) |
 
@@ -1092,9 +1229,51 @@ order mark right before `[Admin]` on line 1 is refused: "X.ini starts with a byt
 before [Admin], so the game cannot see that section. Save it without the mark to switch the mod
 here." The same name in both folders lists both, "(game folder)" and "(your folder)", each page
 saying "The same DLL is in both Plugins folders. Keep one.", with a warn in the log; both load
-(seen in game on 2026-12-19). A switch off whose `_sc4pacnew` copy cannot be used (unreadable, or
-a byte order mark hiding its `[Admin]`) or is gone by the close creates the bare `[Admin]` file
-instead, so the player's switch is never lost.
+(seen in game on 2026-12-19). A switch whose `_sc4pacnew` copy cannot be used by the close
+(unreadable, a byte order mark hiding its `[Admin]`, or one the switch cannot be written into,
+such as `[Admin]` twice) or is gone by then creates the file from the declaration's keys when a
+folded switch kept them (below), else the bare `[Admin]` file, so the player's switch is never
+lost. An item that carries settings too is made the same way, the settings changes beside the
+switch dropped from a file of the switch alone, the next start's Options API page saying "X.ini
+was created with the switch alone, as X_sc4pacnew.ini, which it was to be created from, was
+gone. The settings changes waiting for it were dropped. Make them again in Mod Options." ("...,
+could not be used. ..." for a copy that is there). They leave Pending.ini before the file is made
+(6.3), so a Pending.ini that lags behind or a crash never brings them back into the bare file; a
+creation that fails after that keeps the switch queued alone, the page saying "The settings
+changes waiting for X.ini were dropped, as X_sc4pacnew.ini, which it was to be created from, was
+gone. Make them again in Mod Options." A creation the player asked for on the host row that ends
+up holding the switch alone is said too: "X.ini was created with the switch alone, as
+X_sc4pacnew.ini, which it was to be created from, was gone, so it holds none of X's settings.",
+the mod named by its DLL, as the queue keeps no declaration. A file made from the edits never
+holds settings: a queued creation from the edits that holds some (a switch saved alone, once the
+mod's build or declaration changed, over a settings creation an earlier Accept queued) writes the
+switch alone and drops them the same way ("..., as SC4 Options API may only create it to switch
+the mod. ..."), and one left without a switch is dropped: "X.ini is missing, and SC4 Options API
+may only create it to switch the mod, so the settings changes waiting for it were dropped." A
+switch off queued in place for the loader ini of a DLL that does not run is not lost to an ini
+removed before the close either: the file is made again from sc4pac's copy when there is one,
+the settings changes beside the switch applied too, else from the switch alone, those changes
+dropped the same way ("..., as the file there before was removed. ..."). A switch on needs no
+file, as a DLL without a loader ini loads, so its item goes with the ini. A
+loader ini that cannot be read, or is read-only, greys the box: "X.ini cannot be read (the file is in use, error 32), so the mod
+cannot be switched here." or "X.ini is read-only, so the mod cannot be switched here. Clear its
+read-only attribute to switch it."
+
+**A switch and settings in one file.** When a mod's rows keep values in its loader ini (every mod
+of 6.4 does: each entry's file is named after its DLL), its switch is folded into that file's
+settings save at Accept: one write now, or one queued item, so neither undoes the other. It is
+checked first with the refusals above, on the file as read then, or on sc4pac's copy when a
+creation from the copy carries settings, a request from the host row or other queued edits
+besides; refused, the switch fails with its sentence, naming the copy when the refusal is the
+copy's, and the rows are saved without it. Only a build the declaration knows folds, and only
+with a row this plugin reads in full in that ini: the fold adds the declaration's Required and
+Hidden keys and may create the file from the declaration, which a build it was not checked
+against must never get (6.4), so any other switch writes `[Admin] Enabled` alone. Where no
+settings file may be made now (`PacnewOnly` without a usable copy, `Never`), a folded switch is
+still queued, from a usable copy under `Never`, else alone, keeping a creation the queue already
+holds for the file, and the file's changed rows are refused: "X.ini is missing, and X needs the
+one it ships with." For such a mod, a loader ini that cannot be read or written is said once, by
+the settings page's note, which names the switch too (6.2 rule 1, 7.4).
 
 **Mods others need.** Unticking one opens the notice box, "<Name> is needed by other mods: <reason>.
 They may stop working while it is off.", with "Turn Off" and "Keep On". The reason is `NeededBy`,
@@ -1186,32 +1365,47 @@ dropdown opens near screen y 420 at 800x600, leaving eight rows before its list 
   puts a checkbox on each. Fallback: `GZWinGrid` with checkbox cells, as Audio Options' playlist.
 - **Entries:** "Options API" first, without a checkbox, selected at a session's first opening
   (later openings return to the last mod shown); then the DLLs SC4 Options API knows settings
-  for, by display name ignoring case; a separator line; then every other DLL of 6.5 the same
-  way (user, 2026-12-19). The separator takes a row of its own and shows only when both sides
-  have an entry; until step 6 gives pages settings, it sits right under "Options API". The checkbox shows what the next start does; a
-  click flips it (with the notice for needed mods), a click on the name selects. Mouse and wheel
-  only in version 1 (2.2).
+  for (a declaration file or a built-in entry, even one whose page only says it needs a newer SC4
+  Options API), by the name shown ignoring case, a declaration's `Name` in place of the DLL's; a
+  separator line; then every other DLL of 6.5 the same way (user, 2026-12-19). The separator
+  takes a row of its own and shows only when both sides have an entry. The checkbox shows what
+  the next start does; a click flips it (with the notice for needed mods), a click on the name
+  selects. Mouse and wheel only in version 1 (2.2).
 - **Marks, in words** after the name: "(off)" (not running, off at the next start), "(off at next
   start)", "(on at next start)", "(did not load)", "(new)" (added since the start), " *" unsaved
-  edits, " !" a failed save. A
-  switched-off mod stays listed, marked, until the next start (decision 3). A mod not running now,
-  or off at the next start, shows its **grey** label; a mod whose page has a problem (a file that
-  cannot be read or written, a version or build SC4 Options API does not know, a declaration left
-  out, a needed mod switched off) shows its **red** one, which wins over grey; the selected mod
-  gets the highlight bar. All three colours are in the script, so no run-time colour call is
-  needed (G21).
+  edits, " !" a failed save. A switched-off mod stays listed, marked, until the next start
+  (decision 3). A mod not running now, or off at the next start, shows its **grey** label; a mod
+  whose page has a problem (a switch that cannot be saved, a settings file that cannot be read or
+  written, a missing file it needs that cannot be made, a version or build SC4 Options API does
+  not know, rows left out, a declaration that needs a newer SC4 Options API, a declaration file
+  not used), a failed save, or a needed mod switched off shows its **red** one, which wins over
+  grey; the selected mod gets the highlight bar. All three colours are in the script, so no
+  run-time colour call is needed (G21).
 - **Without settings** a page shows the facts and "SC4 Options API knows no settings for this mod.
-  Its checkbox still switches it on or off at the next start.", or for a code mod that is off: "X
-  adds its settings when it runs. Switch it on and start the game again to change them."
+  Its checkbox still switches it on or off at the next start.", with a note for each declaration
+  file beside it that was not used (4.6), or for a code mod that is off: "X adds its settings
+  when it runs. Switch it on and start the game again to change them."
 
 ### 7.4 The page
 
 A page is a list of **display lines** shown through 13 pooled rows (`controls.md` 2.2): host Notes
-first (missing file, `_sc4pacnew`, saved at shutdown, VirtualStore, byte order mark, unusual header,
-read-only reasons, rows left out, newer level needed, mod off, version unknown, same DLL twice,
-crashed-session changes), then the rows. W is the number field's width: 8 pixels per character of
-the longer of `Minimum` and `Maximum` as written with `Decimals`, plus 8, at least 48 (DoE's
-`MonthlyBudget`, ten digits: 88), so no 7-plus digit value is cut (G23).
+first, then the rows. A DLL's notes are, in order: its settings' files (a missing one, made from
+`_sc4pacnew`, from the declaration or not at all; the mod not running while rows live in its
+loader ini; a file that cannot be read or written; a byte order mark; stray lines and other
+repeated sections), its declaration (rows left out, a newer level needed, a build not known, a
+declaration file not used), then its switch and this start (no settings, no session, the same DLL
+in both folders, why it cannot be switched, the clean line, did not load or added since, a needed
+mod off, where the last Accept's switch or VirtualStore write went, why it failed). The Options
+API page starts with its version, its folders, the changes waiting for the close and what the
+start did with the last session's (crashed-session changes), then its settings file's notes and
+where the last Accept's write went. A row's own reasons (an unusual header, a duplicate, a key it
+may not add, a flag it does not know) stay with the row, in its description. A problem of the
+loader ini that holds a mod's settings is said once, by the settings note, which names the switch
+too (6.2 rule 1).
+
+W is the number field's width: 8 pixels per character of the longer of `Minimum` and `Maximum` as
+written with `Decimals`, plus 8, at least 48 (DoE's `MonthlyBudget`, ten digits: 88), so no
+7-plus digit value is cut (G23).
 
 | Kind | Lines | Parts used (x within the right box) |
 |---|---|---|
@@ -1225,6 +1419,7 @@ the longer of `Minimum` and `Maximum` as written with `Decimals`, plus 8, at lea
 | Number, field | 1 | label, field (242,T+2,242+W,T+21), arrows 3 pixels right of it |
 | Number with names | 1 | label, a dropdown (242,T+2,430-W,T+22) of the names and "Number", field and arrows as in a slider row, enabled while "Number" is picked |
 | Text | 1 | label, field widened to (242,T+2,478,T+21) |
+| Any kind needing a newer SC4 Options API (4.6) | 1, no blank line or wrapping | label alone, no control: its kind's fields were never read |
 
 Each row also has a **marker** (2,T+3,10,T+21), `*` when the value waits for the next start, `!`
 when overridden, read-only or not saved, and a **hover zone** (0,T,238,T+24), an invisible
@@ -1270,42 +1465,69 @@ stop it, `controls.md` 2.4). Disabled controls pass the wheel to the panel.
   (slot `0x130`), accept-focus left on. On Enter or focus lost the text is parsed, clamped and
   rounded to `Decimals` (not to `Step`, so a budget of 1500 stays), then written back with
   `SetText(text, false)`; text that does not parse is put back, and the description says "Enter a
-  whole number from 1 to 120." The arrows are a `GZWinSpinner` `digits=no` holding the step index
-  (4.4 caps the count at 2147483647), its own message type `0x682876C9` carrying the new index
-  (`controls.md` 0). They keep accept-focus, so an arrow click commits typed text first
-  (`controls-check.md`, "Missed"); the handler then gives the focus back to the root.
-- **Text:** control characters, outer spaces, outer quotes (GetPrivateProfile strips them), or `;`
-  and `#` under `CommentsAfterValues=Keep` are refused. **Greyed rows:** `SetFlag(2, false)`, the
-  reason in the description.
+  whole number from 1 to 120." ("a number" with decimals). Text left as the row put it is no
+  change, so a value shown as the file holds it, beyond the range or more precise (4.5), is not
+  clamped or rounded by a focus passing through; its slider and arrows stand where the value,
+  rounded to `Decimals` and clamped to the range, falls. The arrows are a `GZWinSpinner`
+  `digits=no` holding the step index (4.4 caps the count at 2147483647), its own message type
+  `0x682876C9` carrying the new index (`controls.md` 0). They keep accept-focus, so an arrow click
+  commits typed text first (`controls-check.md`, "Missed"); the handler then gives the focus back
+  to the root.
+- **Text:** the field takes at most `MaximumLength` bytes, and a longer value from the file is
+  shown whole, so it can be shortened but not lengthened. Outer spaces are trimmed; control
+  characters, outer quotes (GetPrivateProfile strips them), or `;` and `#` under
+  `CommentsAfterValues=Keep` are refused: "Leave out control characters, spaces or quotes at
+  either end, and ';' and '#'." (the last part under `Keep` only). A text past the limit gets
+  "Enter at most 260 characters." when it is plain ASCII, else "This text is too long. Letters
+  outside English take more room."; non-ASCII text for a file without UTF-8, the sentence of 6.2
+  rule 4. A refusal puts the row's value back and shows the sentence in the description until the
+  pointer moves on. **Read-only and greyed rows:** their controls disabled (`SetFlag(2, false)`),
+  the value shown, the reason in the description; every change, Default Settings included, goes
+  only to a row that is neither.
 
 ### 7.5 Descriptions, notices, Accept, Cancel, Default Settings
 
 The description box shows, for the row under the pointer: the full label when the row's is
-shortened; the status lines (the effect, "Takes effect at the next start." or the `EffectNote`;
-an override; a greyed or read-only reason; a file problem); the row's description; and where the
-value lives ("Saved in SC4AutoSave.ini, [AutoSave], IntervalInMinutes."). Over no row: the mod's
-description, its facts and what waits ("* Takes effect at the next start: Save every, Fast
-save."). The text is measured with the wrapped ruler; when it would pass the box's six lines, the
-description alone is cut at a word with "...", so the status lines and the file line always show
-(G22). It needs no Expanded Tooltips. The page notice holds the most serious page-wide state, error
-("SC4Foo.ini cannot be written: access denied.") before warning before information; the rest stay
-as host Notes.
+shortened; the status lines (the effect of 2.4, "Takes effect at the next start.", the
+`EffectNote` or the close's write; an override; a greyed reason ("Needs Manage education on.",
+"Needs Mode set to Log only or On."); a read-only reason; the note on the file's value of 4.5
+until the row is changed; why the last Accept did not save it); the row's description; and where
+the value lives ("Saved in SC4AutoSave.ini, [AutoSave], IntervalInMinutes."). Over no row: the
+mod's description (a DLL's path when its declaration gives none) and what waits ("* Takes effect
+at the next start: Save every, Fast save."). The text is measured with the wrapped ruler; when it
+would pass the box's six lines, the description alone is cut at a word with "...", so the status
+lines and the file line always show (G22). It needs no Expanded Tooltips. The page notice holds
+the most serious page-wide note, error ("SC4Foo.ini cannot be read (the file is in use, error
+32), so its settings cannot be changed here.") before warning before information. It takes as
+many of that note's whole sentences as fit its one line, and the note below keeps only the rest,
+so no sentence shows twice (seen doubled in game, 2026-12-20); a note whose first sentence alone
+does not fit is shortened there with "..." and stays whole below. Every other note stays on the
+page in full.
 
 - **Edits stay in the window** for the whole opening, across pages; opening reads every shown file
   afresh (`menu-precedents.md` 3, GMCM issue 89) and lays the queue over it (6.3).
-- **Accept** commits the focused field, writes every changed file and switch that may be written
-  now (6.2, 6.5), queues the rest and saves the queue. If a write failed, the window stays open:
-  failed pages get " !" and "Not saved: <reason>" and keep their pending values, written pages lose
-  " *", the notice box lists the failures. If something was held, conflicted or went to
-  VirtualStore, the notice box gives one sentence per item with OK ("Auto Save: SC4AutoSave.ini is
-  created when the game closes."), then the window closes, then the change functions run (3.6),
-  then our own log level.
+- **Accept** commits the focused field; a commit it refuses stops there, the window open with
+  nothing saved and the refusal in the description. Then it writes every changed file and switch
+  that may be written now (6.2, 6.5), each file read again just before, queues the rest and saves
+  the queue once. If anything failed, the window stays open: failed rows get "!" and "Not saved:
+  <reason>" and keep their pending values, their mods " !", written pages lose " *", and the
+  notice box lists the failures, then what the rest did. A file refused whole gives each of its
+  rows the file's sentence, which the notice says once, unless a row was refused for its own
+  reason first: it keeps that, and the notice names it ("<Name>, <label>: Not saved: <reason>").
+  A failed row that its file's problem made read-only is read again at the next Accept: saved
+  once the problem is gone, failed again with its reason while it is not. If something was
+  queued, changed or removed by another program meanwhile, or went to the VirtualStore, the
+  notice box gives one sentence per item with OK ("SC4AutoSave: SC4AutoSave.ini is created when
+  the game closes.", and the lines of 6.2 rule 9), then the window closes, then the change
+  functions run (3.6), then our own log level. Before the notice shows, every changed mod's page
+  is built again from its files and the saved queue.
 - **Cancel** and Escape: nothing more is written or called; what an earlier Accept of this opening
   saved stays saved, and those mods are told at the close.
 - **Default Settings**, the shown page only: every storing row takes its `Default`, overridden and
-  `EnabledBy`-greyed rows included (their parent may come back on); hidden and read-only rows and
-  the list's checkboxes stay. Nothing is saved before Accept, so nothing asks. Greyed on pages
-  without settings.
+  `EnabledBy`-greyed rows included (their parent may come back on); hidden and read-only rows, the
+  host "Create X.ini" row and the list's checkboxes stay. Nothing is saved before Accept, so
+  nothing asks. Greyed while no row of the page takes a change: no settings, a build the
+  declaration does not know, no session, or every row read-only or greyed.
 
 **Keyboard and focus** (G19, G20). Modal as Play Options: paused, focus to the window, the
 previous focus back after (`PlayOptionsWindow.cpp`, `Run`); the toolbar button cannot take the
@@ -1327,25 +1549,28 @@ the log says "Mod Options closed without Accept; 3 changes were dropped." No Tab
 | Game not 641, or Play Options not found (a UI mod) | No button; mods register as usual | warn once per view, with the ID |
 | Plugin added while the game runs | Nothing until the next start | nothing (opening the log would empty or create it) |
 | Icon buffer cannot be made; window script fails to build | The button without an icon; a game dialog "Mod Options could not open; see SC4OptionsAPI.log." | warn; error |
-| Declaration unusable or newer; rows left out | The mod without settings and a Note naming file and line; "2 settings in X.OptionsAPI.ini were left out; see SC4OptionsAPI.log." | warn once a session, per row: file, line, field |
-| Registration refused, off the main thread or `Busy`; version outside a range or a build not in `DllSha256` (a DoE update) | Page from a file or built-in entry, or none; values read-only with the note of 6.4 | warn with the result; info |
+| Declaration file unusable or unreadable; declaration newer; rows left out | The next source's settings (the other declaration file, else the built-in entry), or none, with a Note naming file, line and field; the mod among those with settings, its page holding only "These settings need a newer SC4 Options API."; "2 settings in X.OptionsAPI.ini were left out; see SC4OptionsAPI.log." | warn once a session per source and problem (file, line, field), written once the log's level lets it through, so a problem added to a file later, or held back by a quieter level, is written at a later opening; debug for what was only ignored or put right |
+| Registration refused, off the main thread or `Busy`; version outside a range or a build not in `DllSha256` (a DoE update) | Page from a file or built-in entry, or none; values read-only with the note of 6.4, the switch written alone | warn with the result; info; warn once a session for a DLL that cannot be hashed |
 | Ini missing, with or without `_sc4pacnew`; mod not loaded | The notes of 6.3; changes queued or rows read-only | info at Accept and at the flush |
-| UTF-16, over 1 MiB, duplicate target, unusual header, read-only, access denied, locked | Those rows read-only with the reason | warn, with the Windows error |
-| Byte order mark, stray lines, other duplicates; VirtualStore | A page warning, writes go on; the twin's path and a summary item | info |
-| Non-ASCII text for a file without UTF-8; a Flags name the row does not know | Refused on its row; the row read-only naming it | info; debug |
-| A key changed by someone else meanwhile | Left as they wrote it; a summary item | warn: old, new and wanted values |
+| A settings file over 1 MiB, access denied or locked; its read-only attribute | Its rows read-only with the reason; a page error note (6.2 rule 1) | warn once a session per file and reason, with the Windows error where there is one |
+| UTF-16, duplicate target, unusual header | Those rows read-only with the reason | nothing when found; warn if Accept refuses a save for it |
+| Byte order mark, stray lines, other duplicates; VirtualStore | A page note, writes go on; the twin's path and a summary item | nothing; info |
+| Non-ASCII text for a file without UTF-8; other text the field refuses; a Flags name the row does not know | Refused in the field, the sentence in the description, and an Accept that committed it stays open with nothing saved; the row read-only naming it | info that Accept did not go on, warn if Accept refuses the row; nothing |
+| A key changed by someone else meanwhile | Left as they wrote it; a summary item. A `Required` or `Hidden` key they removed is put back at its default when the file is written, the summary item saying so (6.2 rule 9) | warn: old, new and wanted values |
+| A file that appeared or went while the window was open; a change that would not read back by its row's rules | "Not saved: X.ini was removed while Mod Options was open. Open Mod Options again to see it as it is now." / "Not saved: The change did not read back as intended, so X.ini was left as it was.", " !", window stays open, nothing written | warn |
+| A changed row read-only at Accept (its file's problem, found after a failed Accept, not fixed) | "Not saved: <reason>", " !", window stays open | warn |
 | Backup cannot be made | "Not saved: the backup could not be made (<reason>)", " !", window stays open, file untouched | error |
 | Write failed or read back differs | "Not saved: <reason>", " !", window stays open, old bytes back | error, the key and both values |
 | Process died mid-write | Next start: the file put back from `.previous`, a note on the Options API page | warn: file, intended and found lengths |
-| An unreadable value in a file | `WhenMissing` and the row's note | debug |
+| An unreadable value in a file | `WhenMissing` and the row's note (4.5) | nothing |
 | A change function crashes | The game crashes; Windows Error Reporting's box; Event Viewer's Application log, Application Error 1000, names the module | "Telling <mod> about N changes." just before |
 | Loop ended without Accept while edits were pending | Nothing saved | warn: "Mod Options closed without Accept; 3 changes were dropped." |
 | Queue cannot be saved | Changes needing it are refused: "This change cannot be kept: <reason>." | error |
-| Queued item fails at shutdown; stale (its DLL or `_sc4pacnew` gone); game crashed with a queue | Next start, Options API page: "1 change could not be saved; it is tried again when the game closes." / "1 change for X was dropped: X is no longer installed." / "3 changes from the last session were saved at this start." | warn, kept queued; warn; info |
+| Queued item fails at shutdown; stale (its DLL, `_sc4pacnew` or loader ini gone); game crashed with a queue | Next start, Options API page: "1 change could not be saved; it is tried again when the game closes." / "The changes for X.dll were dropped: X.dll is no longer installed." or "X.ini is missing, and X_sc4pacnew.ini, which it was to be created from, is gone too, so the changes waiting for it were dropped.", for an item with the mod's switch "X.ini was created with the switch alone, as X_sc4pacnew.ini, which it was to be created from, was gone. The settings changes waiting for it were dropped. Make them again in Mod Options." ("could not be used" for a copy there that cannot give the file; "the file there before was removed" for a loader ini gone since Accept, with a switch off and no copy; "..., so it holds none of X's settings." for a creation asked for on the host row), or, for a creation that then failed, "The settings changes waiting for X.ini were dropped, as ..."; "X.ini was not created this time, as Pending.ini could not be saved first: <reason>."; a key the mod does not want added left out of a file made from the declaration's keys, or missing from the file written, "The change to Fixed in [Main] of X.ini was dropped: X_sc4pacnew.ini, which it was to be created from, was gone, so X.ini is created without Fixed, and X does not want it added." / "... dropped: X.ini has no Fixed, and X does not want it added." / "3 changes from the last session were saved at this start." | warn, kept queued; info for a DLL gone, warn for a copy gone or a change dropped; info |
 | Switching off a needed DLL; same DLL in both folders | The notice box; a page note | info with the choice; warn |
 | A second copy of SC4 Options API | The other copy listed without a switch, its page saying to keep one; only the first copy runs Mod Options | warn naming its path |
 | An earlier write's record still waits (its target could not be read, or putting it back failed) | Nothing is written until the next start repairs it; the Options API page names the file and its backup, and says the waiting changes are tried at the next start | warn, error |
-| Pending.ini cannot be read now | Every switch refused this session: "Pending.ini could not be read at this start, so no mod can be switched here until the next start..." | warn |
+| Pending.ini cannot be read now | Every switch refused this session: "Pending.ini could not be read at this start, so no mod can be switched here until the next start: a change waiting in it could undo the switch. The Options API page says why."; every row whose save waits for the close read-only: "Pending.ini could not be read at this start, so changes that wait for the game to close cannot be kept until the next start. The Options API page says why." | warn |
 | Something at the close the player must hear | Kept in LastClose.ini; the next start's Options API page says it | info |
 
 ## 9. Implementation plan
@@ -1422,6 +1647,20 @@ game-folder cases of steps 5 and 8) asks the user first and puts the files back 
    (its ini copied first): the interval changes one line (against `.previous`); with its ini moved
    aside and only an `SC4AutoSave_sc4pacnew.ini` there, the file is created at exit with all four
    keys, and at the next start the error box is gone. Restore its files.
+   Done on 2026-12-20: the registry (declaration files beside a DLL, else the built-in entry),
+   the five entries and our own, settings pages of every kind, Accept writing a file in place or
+   queuing it for the close with the DLL's switch folded into its loader ini's save, Cancel and
+   Default Settings. Written from a contract of headers by five agents, reviewed by five reviewers
+   with adversarial verification (31 findings, 29 upheld and fixed), then three rounds of fixes
+   and checks on the close's queue (copies gone or unusable, crashes mid-creation, a Pending.ini
+   that cannot be saved), about 5,800 cases under both compilers. In game, three runs with probe
+   declarations in the test Plugins (`tools/watcher-probe/step6/`, staged by
+   `Step5-Plugins.ps1 -WithDeclarations`; the checklist is `work/step6-ingame-checklist.md`) and
+   SC4AutoSave 1.2.0.0 in the game's folder: every kind shown and saved, the values 4.5 does not
+   expect left alone, greying chains, a not-running mod's change written at the close, the log
+   level changed at once both ways, SC4AutoSave's interval changing one line, its ini created at
+   exit from sc4pac's copy (the error box gone at the next start), and its switch written into
+   that ini and back. Found on the way and fixed: the page notice said its note twice (7.5).
 7. **The remaining entries, and each mod reading what was written at its next start** (G27).
    *In game*, SCD3D11, Query UI Hooks and Render Services where they are installed (the test
    `Plugins` for those not in the game's folder), their inis copied first: SCD3D11 logs `setting VSync
