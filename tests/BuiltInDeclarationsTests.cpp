@@ -163,6 +163,14 @@ namespace optionsapi
 			std::string_view label;
 		};
 
+		/** A row's description, word for word, where it tells the player something the rest does not. */
+		struct ExpectedDescription
+		{
+			std::string_view dll;
+			std::string_view id;
+			std::string_view description;
+		};
+
 		/**
 		 * A whole file as a mod ships or a player edits it, and what one row of an entry reads
 		 * there: the section, the key's case and the comment rule all apply, as the page reads
@@ -240,12 +248,12 @@ namespace optionsapi
 				.ids = "UIScale,FontSize,Theme",
 				.file = "SC4RenderServices.ini",
 				.storingCount = 3,
-				.minimumVersion = "0.9.0.0",
+				.minimumVersion = "0.9.1.0",
 				.maximumVersion = "0.9.65535.65535",
 				.knownVersion = "0.9.2.0",
-				.olderVersion = "0.8.0.0",
+				.olderVersion = "0.9.0.0",
 				.newerVersion = "1.0.0.0",
-				.neededBy = "Plop and Paint, Terrain Extensions and Zoning Extensions use its services.",
+				.neededBy = "Plop and Paint and Terrain Extensions use its services.",
 			},
 			{
 				.dll = "DepartmentEfficiency.dll",
@@ -257,7 +265,7 @@ namespace optionsapi
 					"DemolitionHeading,DemolitionMode,DemolishDestroyed,DestroyedDays,Ruins,DemolishAbandoned,AbandonedDays,AbandonedZones,AbandonedReasons,BudgetLimit,Budget",
 				.file = "DepartmentEfficiency.ini",
 				.storingCount = 35,
-				.dllSha256 = "aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693",
+				.dllSha256 = "aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693,1b7a1b86c648f5b85e4ab7074af44435c8605e46f58743a9ac25aa6af06ce25d",
 				.isFileRequired = true,
 				.createFile = CreateFileRule::PacnewOnly,
 			},
@@ -291,8 +299,8 @@ namespace optionsapi
 			{ .dll = "SCD3D11.dll", .id = "MaxFPS", .label = "Frame rate limit", .minimum = 10, .maximum = 1000, .defaultValue = "screen", .style = NumberStyle::Field, .items = "screen|Twice the display's refresh rate (VSync off only)\noff|No limit" },
 			{ .dll = "SC4RenderServices.dll", .id = "UIScale", .label = "Panel scale", .minimum = 50, .maximum = 300, .step = 5, .decimals = 2, .defaultValue = "1.00", .style = NumberStyle::Slider },
 			{ .dll = "SC4RenderServices.dll", .id = "FontSize", .label = "Font size", .unit = "px", .minimum = 80, .maximum = 320, .step = 5, .decimals = 1, .defaultValue = "13.0", .style = NumberStyle::Slider },
-			{ .dll = "DepartmentEfficiency.dll", .id = "EducationReserve", .label = "Safety margin (education)", .unit = "%", .minimum = 0, .maximum = 50, .defaultValue = "5" },
-			{ .dll = "DepartmentEfficiency.dll", .id = "HealthReserve", .label = "Safety margin (health)", .unit = "%", .minimum = 0, .maximum = 50, .defaultValue = "5" },
+			{ .dll = "DepartmentEfficiency.dll", .id = "EducationReserve", .label = "Education safety margin", .unit = "%", .minimum = 0, .maximum = 50, .defaultValue = "5" },
+			{ .dll = "DepartmentEfficiency.dll", .id = "HealthReserve", .label = "Health safety margin", .unit = "%", .minimum = 0, .maximum = 50, .defaultValue = "5" },
 			{ .dll = "DepartmentEfficiency.dll", .id = "PowerReserve", .label = "Power reserve", .unit = "%", .minimum = 10, .maximum = 50, .defaultValue = "20" },
 			{ .dll = "DepartmentEfficiency.dll", .id = "WaterReserve", .label = "Water reserve", .unit = "%", .minimum = 10, .maximum = 50, .defaultValue = "10" },
 			{ .dll = "DepartmentEfficiency.dll", .id = "GarbageReserve", .label = "Sanitation reserve", .unit = "%", .minimum = 2, .maximum = 20, .defaultValue = "2" },
@@ -305,7 +313,7 @@ namespace optionsapi
 		// Every choice and set of flags of the compatibility set. DoE's three modes share
 		// their items: Off, then Shadow and Auto under the names its own window gave them.
 		constexpr ExpectedItems EXPECTED_ITEMS[] = {
-			{ .dll = "SC4RenderServices.dll", .id = "Theme", .label = "Theme", .items = "dark|Dark\nlight|Light\nclassic|Classic", .defaultValue = "dark", .whenMissing = "dark", .style = ChoiceStyle::Dropdown },
+			{ .dll = "SC4RenderServices.dll", .id = "Theme", .label = "Theme", .items = "dark|Dark\nlight|Light\nclassic|Classic\nforestgreen|Forest green\namethyst|Amethyst\nsapphire|Sapphire\namberyellow|Amber yellow\ndracula|Dracula\ncatppuccinmocha|Catppuccin Mocha\ngruvboxhard|Gruvbox hard\ncrimsonvesuvius|Crimson Vesuvius\nrosequartz|Rose quartz\ncyberpunk|Cyberpunk\npaperandink|Paper and ink", .defaultValue = "dark", .whenMissing = "dark", .style = ChoiceStyle::Dropdown },
 			{ .dll = "DepartmentEfficiency.dll", .id = "FinanceMode", .label = "Mode", .items = "Off|Off\nShadow|Log only\nAuto|On", .defaultValue = "Auto", .whenMissing = "Off", .style = ChoiceStyle::RadioButtons },
 			{ .dll = "DepartmentEfficiency.dll", .id = "UtilityMode", .label = "Mode", .items = "Off|Off\nShadow|Log only\nAuto|On", .defaultValue = "Auto", .whenMissing = "Off", .style = ChoiceStyle::RadioButtons },
 			{ .dll = "DepartmentEfficiency.dll", .id = "DemolitionMode", .label = "Mode", .items = "Off|Off\nShadow|Log only\nAuto|On", .defaultValue = "Off", .whenMissing = "Off", .style = ChoiceStyle::RadioButtons },
@@ -315,7 +323,7 @@ namespace optionsapi
 
 		// The headings and notes, word for word as 6.4 gives them
 		constexpr ExpectedText EXPECTED_TEXTS[] = {
-			{ .dll = "SCD3D11.dll", .id = "Renderer", .label = "These apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer." },
+			{ .dll = "SCD3D11.dll", .id = "Renderer", .label = "VSync and the frame rate limit apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer." },
 			{ .dll = "DepartmentEfficiency.dll", .id = "About", .label = "Department of Efficiency's own options window no longer opens from Play Options, which SC4 Options API replaced in 0.2.0, so its settings are here. Repealing its ordinance still switches the whole Department off." },
 			{ .dll = "DepartmentEfficiency.dll", .id = "AutomaticNeeds", .label = "Automatic power, water and sanitation need Watch power, water and sanitation, Mode On and Allow automatic management, which its own Department active switch set together." },
 			{ .dll = "DepartmentEfficiency.dll", .id = "EducationHeading", .kind = SettingKind::Heading, .label = "Education and health" },
@@ -328,14 +336,25 @@ namespace optionsapi
 		 * DoE 1.0.3's own window, read from the English texts of its release
 		 * DepartmentEfficiency.dat, so a player finds each setting under the name DoE gave it.
 		 * Rows that window had no label for keep the entry's own: the three modes, Zones, and
-		 * the five 6.4 names. Its two "Safety margin" rows say which family they belong to.
+		 * the five 6.4 names. Its two "Safety margin" rows lead with the family they belong to.
 		 */
+		/*
+		 * The descriptions step 7 wrote from the released mods (docs/mod-options.md 6.4): the
+		 * shadow warning, seen to hold in game with scvk drawing, the scale that covers the text
+		 * too, and the query sound's reach as Query UI Hooks' README gives it.
+		 */
+		constexpr ExpectedDescription EXPECTED_DESCRIPTIONS[] = {
+			{ "SCD3D11.dll", "LiveShadows", "With this on, SCD3D11 takes over the game's shadows at every start, even when another renderer draws, and the game's own shadows then go missing. Turn it on only with DirectX 11 chosen in Graphic Options." },
+			{ "SC4RenderServices.dll", "UIScale", "Scales the panels and their text. The font size below is multiplied by it." },
+			{ "SC4QueryUIHooks.dll", "EnableOccupantQuerySounds", "Plays an item's sound when you click it to open its query window or copy its lot." },
+		};
+
 		constexpr ExpectedLabel DEPARTMENT_LABELS[] = {
 			{ "FinanceMode", "Mode" },
 			{ "Education", "Manage education" },
 			{ "Health", "Manage health" },
-			{ "EducationReserve", "Safety margin (education)" },
-			{ "HealthReserve", "Safety margin (health)" },
+			{ "EducationReserve", "Education safety margin" },
+			{ "HealthReserve", "Health safety margin" },
 			{ "UtilityWatch", "Watch power, water and sanitation" },
 			{ "UtilityMode", "Mode" },
 			{ "UnifiedAuto", "Allow automatic management" },
@@ -415,7 +434,8 @@ namespace optionsapi
 			{ "SC4RenderServices: a scale", "SC4RenderServices.dll", "UIScale", "[SC4RenderServices]\nUIScale=1.5\n", ValueState::Readable, "1.50" },
 			{ "SC4RenderServices: a scale finer than the row", "SC4RenderServices.dll", "UIScale", "[SC4RenderServices]\nUIScale=1.125\n", ValueState::MorePrecise, "1.125" },
 			{ "SC4RenderServices: a whole font size", "SC4RenderServices.dll", "FontSize", "[sc4renderservices]\nfontsize=14\n", ValueState::Readable, "14.0" },
-			{ "SC4RenderServices: a theme of its own", "SC4RenderServices.dll", "Theme", "[SC4RenderServices]\nTheme=dracula\n", ValueState::NotListed, "dracula" },
+			{ "SC4RenderServices: a theme of 0.9.1's eleven", "SC4RenderServices.dll", "Theme", "[SC4RenderServices]\nTheme=dracula\n", ValueState::Readable, "dracula" },
+			{ "SC4RenderServices: a theme the row does not list", "SC4RenderServices.dll", "Theme", "[SC4RenderServices]\nTheme=solarized\n", ValueState::NotListed, "solarized" },
 			{ "SC4RenderServices: a theme in another case", "SC4RenderServices.dll", "Theme", "[SC4RenderServices]\nTheme=Light\n", ValueState::Readable, "light" },
 
 			// Department of Efficiency: case and comments kept in two sections, ignored and
@@ -799,10 +819,19 @@ namespace optionsapi
 
 				if (!expected.dllSha256.empty())
 				{
-					// No version resource: the build read against, by hash in any case, and
-					// no other, whatever version it might claim
+					// No version resource: each build of the source read against, by hash in
+					// any case, and no other, whatever version it might claim. The expected
+					// list is split at its commas, so each hash is checked on its own.
 					FileVersion const anyVersion;
-					CHECK(run, IsKnownBuild(declaration, nullptr, expected.dllSha256));
+					size_t hashStart = 0;
+					while (hashStart <= expected.dllSha256.size())
+					{
+						size_t const comma = expected.dllSha256.find(',', hashStart);
+						size_t const hashEnd = comma == std::string_view::npos ? expected.dllSha256.size() : comma;
+						CHECK(run, IsKnownBuild(declaration, nullptr, expected.dllSha256.substr(hashStart, hashEnd - hashStart)));
+						hashStart = hashEnd + 1;
+					}
+
 					CHECK(run, IsKnownBuild(declaration, nullptr, DEPARTMENT_HASH_UPPER));
 					CHECK(run, !IsKnownBuild(declaration, nullptr, OTHER_HASH));
 					CHECK(run, !IsKnownBuild(declaration, &anyVersion, OTHER_HASH));
@@ -995,6 +1024,22 @@ namespace optionsapi
 		 * order, under the words of DoE's own window where it had any, so the table covers
 		 * every setting and a label put back to an earlier draft's words fails here.
 		 */
+		void TestDescriptions(TestRun& run)
+		{
+			for (ExpectedDescription const& expected : EXPECTED_DESCRIPTIONS)
+			{
+				run.BeginCase("Entry: description of " + std::string(expected.id));
+				ParsedEntry const parsed = FindAndParseEntry(run, expected.dll);
+				DeclaredSetting const* const row = FindSetting(parsed.declaration, expected.id);
+				if (!CHECK(run, row != nullptr))
+				{
+					continue;
+				}
+
+				CHECK_EQUAL(run, row->description, expected.description);
+			}
+		}
+
 		void TestDepartmentLabels(TestRun& run)
 		{
 			ParsedEntry const parsed = FindAndParseEntry(run, "DepartmentEfficiency.dll");
@@ -1144,6 +1189,7 @@ namespace optionsapi
 		TestItems(run);
 		TestTexts(run);
 		TestDepartmentSections(run);
+		TestDescriptions(run);
 		TestDepartmentLabels(run);
 		TestOptionsApiEntry(run);
 		TestReading(run);

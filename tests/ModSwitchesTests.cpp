@@ -340,6 +340,7 @@ namespace optionsapi
 			"memo.transparent-texture-fix.dll",
 			"SC4CustomOrdinanceHost.dll",
 			"SC4MoreBuildingStyles.dll",
+			"SC4QueryUIHooks.dll",
 			"SC4RenderServices.dll",
 			"SC4LuaExtensions.dll",
 			"CustomBudgetDepartments.dll",
@@ -1135,7 +1136,9 @@ namespace optionsapi
 			CHECK(run, FindNeededByReason("memo.submenus.dll", reason));
 			CHECK_EQUAL(run, reason, "20 sc4pac packages depend on it.");
 			CHECK(run, FindNeededByReason("SC4RenderServices.dll", reason));
-			CHECK_EQUAL(run, reason, "Plop and Paint, Terrain Extensions and Zoning Extensions use its services.");
+			CHECK_EQUAL(run, reason, "Plop and Paint and Terrain Extensions use its services.");
+			CHECK(run, FindNeededByReason("SC4QueryUIHooks.dll", reason));
+			CHECK_EQUAL(run, reason, "3 sc4pac packages depend on it.");
 			CHECK(run, FindNeededByReason("SC4SIM.dll", reason));
 			CHECK_EQUAL(run, reason, "The Colossus Addon Mod (CAM) depends on it.");
 			CHECK(run, FindNeededByReason("SCD3D11.dll", reason));

@@ -225,6 +225,9 @@ namespace optionsapi
 		constexpr std::string_view LOWER_HASH = "aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693";
 		constexpr std::string_view OTHER_HASH = "0000000000000000000000000000000000000000000000000000000000000001";
 
+		// The attested rebuild of Department of Efficiency 1.0.3 (6.4), its second known build
+		constexpr std::string_view ATTESTED_HASH = "1b7a1b86c648f5b85e4ab7074af44435c8605e46f58743a9ac25aa6af06ce25d";
+
 		// Every way a declaration as a whole is not used (4.6). The DLL is Test.dll.
 		constexpr NotUsedCase NOT_USED_CASES[] = {
 			{ "No text", "", "line 0" },
@@ -2214,11 +2217,13 @@ namespace optionsapi
 			CHECK_EQUAL(run, declaration.createFile, CreateFileRule::PacnewOnly);
 			CHECK(run, !declaration.hasMinimumVersion);
 			CHECK(run, !declaration.hasMaximumVersion);
-			CHECK_EQUAL(run, JoinTexts(declaration.dllSha256, ","), LOWER_HASH);
+			CHECK_EQUAL(run, JoinTexts(declaration.dllSha256, ","), std::string(LOWER_HASH) + "," + std::string(ATTESTED_HASH));
 
-			// No version resource: only the build it was read against is known
+			// No version resource: only the two builds of the 1.0.3 source are known, the
+			// author's release DLL and the attested rebuild GitHub's download holds now
 			FileVersion const anyVersion = MakeVersion(1, 0, 3, 0);
 			CHECK(run, IsKnownBuild(declaration, nullptr, UPPER_HASH));
+			CHECK(run, IsKnownBuild(declaration, nullptr, ATTESTED_HASH));
 			CHECK(run, !IsKnownBuild(declaration, nullptr, OTHER_HASH));
 			CHECK(run, !IsKnownBuild(declaration, &anyVersion, OTHER_HASH));
 
@@ -2294,12 +2299,12 @@ namespace optionsapi
 			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Abandoned because of");
 
 			// The rows DoE's window labelled keep its words (6.4). Its two reserves were both
-			// "Safety margin", each under its family, so here they say which family; its two
-			// "Wait" rows count days where its window counted months.
+			// "Safety margin", each under its family, so here the family leads; its two "Wait"
+			// rows count days where its window counted months.
 			row = FindSetting(declaration, "EducationReserve");
-			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Safety margin (education)");
+			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Education safety margin");
 			row = FindSetting(declaration, "HealthReserve");
-			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Safety margin (health)");
+			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Health safety margin");
 			row = FindSetting(declaration, "PowerAging");
 			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Consider power plant aging");
 			row = FindSetting(declaration, "DestroyedDays");
@@ -2380,7 +2385,7 @@ namespace optionsapi
 			if (CHECK(run, row != nullptr))
 			{
 				CHECK_EQUAL(run, row->kind, SettingKind::Note);
-				CHECK_EQUAL(run, row->label, "These apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer.");
+				CHECK_EQUAL(run, row->label, "VSync and the frame rate limit apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer.");
 			}
 
 			// The file named after the DLL, comments cut, and each key's switch
@@ -2435,11 +2440,16 @@ namespace optionsapi
 			Parsed const parsed = ParseEntry(run, FindEntryText(run, "SC4RenderServices.dll"), "SC4RenderServices.dll");
 			Declaration const& declaration = parsed.declaration;
 			CHECK_EQUAL(run, declaration.name, "SC4RenderServices");
-			CHECK_EQUAL(run, declaration.neededBy, "Plop and Paint, Terrain Extensions and Zoning Extensions use its services.");
+			CHECK_EQUAL(run, declaration.neededBy, "Plop and Paint and Terrain Extensions use its services.");
 			CHECK_EQUAL(run, JoinIds(declaration), "UIScale,FontSize,Theme");
 
+			// 0.9.1 brought the eleven themes past the first three, so 0.9.0 is not known
 			FileVersion const known = MakeVersion(0, 9, 2, 0);
+			FileVersion const firstKnown = MakeVersion(0, 9, 1, 0);
+			FileVersion const themesMissing = MakeVersion(0, 9, 0, 0);
 			CHECK(run, IsKnownBuild(declaration, &known, ""));
+			CHECK(run, IsKnownBuild(declaration, &firstKnown, ""));
+			CHECK(run, !IsKnownBuild(declaration, &themesMissing, ""));
 
 			ExpectedNumber const numbers[] = {
 				{ .id = "UIScale", .minimum = 50, .maximum = 300, .step = 5, .decimals = 2, .style = NumberStyle::Slider },
@@ -2459,12 +2469,14 @@ namespace optionsapi
 			DeclaredSetting const* const row = FindSetting(declaration, "Theme");
 			if (CHECK(run, row != nullptr))
 			{
-				CHECK_EQUAL(run, JoinItems(row->items), "dark|Dark\nlight|Light\nclassic|Classic");
+				CHECK_EQUAL(run, JoinItems(row->items), "dark|Dark\nlight|Light\nclassic|Classic\nforestgreen|Forest green\namethyst|Amethyst\nsapphire|Sapphire\namberyellow|Amber yellow\ndracula|Dracula\ncatppuccinmocha|Catppuccin Mocha\ngruvboxhard|Gruvbox hard\ncrimsonvesuvius|Crimson Vesuvius\nrosequartz|Rose quartz\ncyberpunk|Cyberpunk\npaperandink|Paper and ink");
 				CHECK_EQUAL(run, row->choiceStyle, ChoiceStyle::Dropdown);
 				CHECK_EQUAL(run, row->effect, SettingEffect::NextStart);
 
-				// A theme the row does not list is offered as Other
-				CHECK_EQUAL(run, ReadSettingValue(*row, { true, "dracula" }, {}).state, ValueState::NotListed);
+				// A theme the row does not list, such as one a later release adds, is offered as
+				// Other; a listed one is matched without case, as the mod compares them
+				CHECK_EQUAL(run, ReadSettingValue(*row, { true, "solarized" }, {}).state, ValueState::NotListed);
+				CHECK_EQUAL(run, ReadSettingValue(*row, { true, "Dracula" }, {}).state, ValueState::Readable);
 			}
 		}
 

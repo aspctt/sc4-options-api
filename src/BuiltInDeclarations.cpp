@@ -96,7 +96,8 @@ namespace optionsapi
 			{ "memo.transparent-texture-fix.dll", "11 sc4pac packages depend on it." },
 			{ "SC4CustomOrdinanceHost.dll", "7 sc4pac packages depend on it." },
 			{ "SC4MoreBuildingStyles.dll", "7 sc4pac packages depend on it." },
-			{ "SC4RenderServices.dll", "Plop and Paint, Terrain Extensions and Zoning Extensions use its services." },
+			{ "SC4QueryUIHooks.dll", "3 sc4pac packages depend on it." },
+			{ "SC4RenderServices.dll", "Plop and Paint and Terrain Extensions use its services." },
 			{ "SC4LuaExtensions.dll", NEEDED_BY_CAM },
 			{ "CustomBudgetDepartments.dll", NEEDED_BY_CAM },
 			{ "SC4SIM.dll", NEEDED_BY_CAM },
@@ -179,7 +180,14 @@ namespace optionsapi
 		 * partial file the first time: the sound key is Required, and LogBuildingPluginPath,
 		 * a diagnostic, is hidden. The sound key is read first, so the sound setting applies
 		 * even without the other. The version resource's FILEVERSION is 2.7.1.0, so the range
-		 * covers every 2.7.x.
+		 * covers every 2.7.x. The sound row's description follows the mod's README, which says
+		 * the option covers clicking an item to open its query window or copy its lot.
+		 *
+		 * IniReader is stricter about lines than Mod Options: any line without '=' that does
+		 * not start with ';' or '[' in its first column (a line of spaces, an indented comment,
+		 * a '#' comment, a byte order mark before line 1) makes the whole read fail, and the
+		 * mod then runs on its built-in values while the page shows the file's. Mod Options
+		 * never writes such a line, so only a hand-edited file can get there (6.4).
 		 */
 		constexpr std::string_view QUERY_UI_HOOKS_DECLARATION =
 			"; SC4 Options API's built-in entry for SC4QueryUIHooks 2.7 (keys read in Settings.cpp,\n"
@@ -201,7 +209,7 @@ namespace optionsapi
 			"ReadOff=off,disabled,0\n"
 			"Default=true\n"
 			"Required=yes\n"
-			"Description=Plays a building's sound when you click it with the query tool.\n"
+			"Description=Plays an item's sound when you click it to open its query window or copy its lot.\n"
 			"\n"
 			"[LogBuildingPluginPath]\n"
 			"Kind=Checkbox\n"
@@ -214,10 +222,23 @@ namespace optionsapi
 		/*
 		 * SCD3D11 0.5 (6.4). The mod reads the ini named after its DLL
 		 * (FileSystem::GetDllIniFilePath), so no File is given: the parser then names every
-		 * row's file after the DLL as found, renamed or not. Its reader lower-cases what it
-		 * reads and cuts a value at ';' and '#', so names and words ignore case and a comment
-		 * after a value is kept when a value is written. A launch switch of each key's name
-		 * wins over the file.
+		 * row's file after the DLL as found, renamed or not. IniReader ignores case in section
+		 * and key names, and Settings.cpp (FromIni) lower-cases a value and cuts it at ';' and
+		 * '#', so words ignore case and a comment after a value is kept when a value is
+		 * written. A launch switch of each key's name, with a value SCD3D11 reads, wins over
+		 * the file.
+		 *
+		 * VSync and MaxFPS only matter to SCD3D11's own driver, but LiveShadows, once on, acts
+		 * at every start the DLL loads: OnStart installs its shadow hooks without asking which
+		 * renderer draws, and they take the game's own shadows away for a shadow map only
+		 * SCD3D11's driver draws (seen in game with scvk drawing, 2026-12-20). With it off
+		 * nothing is hooked. So the note names the two that wait for DirectX 11, and the shadow
+		 * row says what it does under another renderer.
+		 *
+		 * SCD3D11 reads less than these rows offer in two ways, both only for hand-edited
+		 * files (6.4): MaxFPS takes up to nine plain digits, so "60.0", "60." and the like show
+		 * here as a number while SCD3D11 falls back to screen; and IniReader fails the whole
+		 * file on a line without '=' that is not a ';' comment or a section.
 		 */
 		constexpr std::string_view SCD3D11_DECLARATION =
 			"; SC4 Options API's built-in entry for SCD3D11 0.5 (keys read in Settings.cpp, through\n"
@@ -234,7 +255,7 @@ namespace optionsapi
 			"\n"
 			"[Renderer]\n"
 			"Kind=Note\n"
-			"Label=These apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer.\n"
+			"Label=VSync and the frame rate limit apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer.\n"
 			"\n"
 			"[LiveShadows]\n"
 			"Kind=Checkbox\n"
@@ -245,6 +266,7 @@ namespace optionsapi
 			"ReadOff=false,disabled,0\n"
 			"Default=off\n"
 			"LaunchSwitch=LiveShadows\n"
+			"Description=With this on, SCD3D11 takes over the game's shadows at every start, even when another renderer draws, and the game's own shadows then go missing. Turn it on only with DirectX 11 chosen in Graphic Options.\n"
 			"\n"
 			"[VSync]\n"
 			"Kind=Checkbox\n"
@@ -268,24 +290,28 @@ namespace optionsapi
 			"LaunchSwitch=MaxFPS\n";
 
 		/*
-		 * SC4RenderServices 0.9 (6.4): read in OnStart through mINI, which ignores case in
-		 * names and keeps a comment after a value, with the file's name hard-coded
+		 * SC4RenderServices 0.9.1 and later 0.9 releases (6.4): Settings::Load (Settings.cpp)
+		 * reads the keys through mINI, which ignores case in names and keeps a comment after a
+		 * value, called once from the director's OnStart, which hard-codes the file's name
 		 * (RenderServicesDirector.cpp). UIScale's range is the one the shipped ini documents,
-		 * inside the 0.25 to 4.0 the code clamps to. A theme the row does not list shows as
-		 * "Other", so a theme added later is kept.
+		 * inside the 0.25 to 4.0 the code clamps to, and it scales the text too. The fourteen
+		 * themes are the ones 0.9.1 and 0.9.2 accept (ImGuiThemes.cpp), compared without case;
+		 * 0.9.0 took only the first three, so it gets the page read-only rather than be handed
+		 * a theme it rejects. A theme the row does not list shows as "Other", so a theme added
+		 * later is kept.
 		 */
 		constexpr std::string_view RENDER_SERVICES_DECLARATION =
-			"; SC4 Options API's built-in entry for SC4RenderServices 0.9 (keys read in\n"
-			"; RenderServicesDirector.cpp, OnStart, through mINI)\n"
+			"; SC4 Options API's built-in entry for SC4RenderServices 0.9.1 and later 0.9 releases\n"
+			"; (keys read in Settings.cpp, Settings::Load, through mINI)\n"
 			"[OptionsAPI]\n"
 			"Format=1\n"
 			"Name=SC4RenderServices\n"
 			"Dll=SC4RenderServices.dll\n"
-			"MinimumVersion=0.9\n"
+			"MinimumVersion=0.9.1\n"
 			"MaximumVersion=0.9\n"
 			"File=SC4RenderServices.ini\n"
 			"Section=SC4RenderServices\n"
-			"NeededBy=Plop and Paint, Terrain Extensions and Zoning Extensions use its services.\n"
+			"NeededBy=Plop and Paint and Terrain Extensions use its services.\n"
 			"Description=Draws panels for other mods. It reads these settings at start.\n"
 			"\n"
 			"[UIScale]\n"
@@ -296,6 +322,7 @@ namespace optionsapi
 			"Maximum=3.00\n"
 			"Step=0.05\n"
 			"Default=1.00\n"
+			"Description=Scales the panels and their text. The font size below is multiplied by it.\n"
 			"\n"
 			"[FontSize]\n"
 			"Kind=Number\n"
@@ -314,13 +341,29 @@ namespace optionsapi
 			"Choice=dark|Dark\n"
 			"Choice=light|Light\n"
 			"Choice=classic|Classic\n"
+			"Choice=forestgreen|Forest green\n"
+			"Choice=amethyst|Amethyst\n"
+			"Choice=sapphire|Sapphire\n"
+			"Choice=amberyellow|Amber yellow\n"
+			"Choice=dracula|Dracula\n"
+			"Choice=catppuccinmocha|Catppuccin Mocha\n"
+			"Choice=gruvboxhard|Gruvbox hard\n"
+			"Choice=crimsonvesuvius|Crimson Vesuvius\n"
+			"Choice=rosequartz|Rose quartz\n"
+			"Choice=cyberpunk|Cyberpunk\n"
+			"Choice=paperandink|Paper and ink\n"
 			"Default=dark\n";
 
 		/*
 		 * Department of Efficiency 1.0.3 (6.4): every setting its own window offered, 35 rows
 		 * in three sections, since that window no longer opens from Play Options. DoE has no
-		 * version resource, so the build it was read against is listed by hash, and any other
-		 * build gets the page read-only rather than have a key whose meaning changed written.
+		 * version resource, so the builds of the source it was read against are listed by
+		 * hash, and any other build gets the page read-only rather than have a key whose
+		 * meaning changed written. The first is the author's release DLL, the one sc4pac pins;
+		 * the second is the attested rebuild that replaced it as GitHub's 1.0.3 download on
+		 * 2026-11-29, built by the repository's workflow from commit fad1435 once it had
+		 * checked that the sources, .dat and ini there equal tag v1.0.3's (gh attestation
+		 * verify passes for both the DLL and its zip).
 		 *
 		 * [AutoFinance] and [UtilityResearch] compare keys and words with case and do not cut
 		 * comments, so MatchCase=yes from the header and comments dropped: a comment there
@@ -337,8 +380,9 @@ namespace optionsapi
 		 * each setting under the same words, spelling included. Rows that window had no label
 		 * for keep this entry's: the three modes (its Department active switch stood for
 		 * them), Zones, and the rows 6.4's last paragraphs name. Its two reserves were both
-		 * "Safety margin", each under its family; here they say which family, so the line of
-		 * changes waiting for the next start and a greyed row's reason tell them apart. The two
+		 * "Safety margin", each under its family; here the family leads ("Education safety
+		 * margin"), so the line of changes waiting for the next start and a greyed row's reason
+		 * tell them apart, and the unit's brackets stay the only ones on the row. The two
 		 * "Wait" rows count days where its window counted months, so their unit says days. The
 		 * zone and reason items keep 6.4's words: its window gave each a row of its own
 		 * ("Residential zone", "Reason: no demand"), which under one row's label would repeat
@@ -356,6 +400,7 @@ namespace optionsapi
 			"Name=Department of Efficiency\n"
 			"Dll=DepartmentEfficiency.dll\n"
 			"DllSha256=aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693\n"
+			"DllSha256=1b7a1b86c648f5b85e4ab7074af44435c8605e46f58743a9ac25aa6af06ce25d\n"
 			"File=DepartmentEfficiency.ini\n"
 			"FileRequired=yes\n"
 			"CreateFile=PacnewOnly\n"
@@ -406,7 +451,7 @@ namespace optionsapi
 			"\n"
 			"[EducationReserve]\n"
 			"Kind=Number\n"
-			"Label=Safety margin (education)\n"
+			"Label=Education safety margin\n"
 			"Section=AutoFinance\n"
 			"Key=EducationReservePercent\n"
 			"EffectNote=Department of Efficiency reads this at the start of the next game month, and when a city loads.\n"
@@ -420,7 +465,7 @@ namespace optionsapi
 			"\n"
 			"[HealthReserve]\n"
 			"Kind=Number\n"
-			"Label=Safety margin (health)\n"
+			"Label=Health safety margin\n"
 			"Section=AutoFinance\n"
 			"Key=HealthReservePercent\n"
 			"EffectNote=Department of Efficiency reads this at the start of the next game month, and when a city loads.\n"
