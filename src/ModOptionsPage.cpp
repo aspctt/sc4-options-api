@@ -56,6 +56,10 @@ namespace optionsapi
 		constexpr char const* UNSAVED_EDITS_MARK = " *";
 		constexpr char const* FAILED_SAVE_MARK = " !";
 
+		// Where the page notice cuts a sentence and where its note goes on from (7.5), the same
+		// three points the window shortens any text with
+		constexpr std::string_view NOTICE_ELLIPSIS = "...";
+
 		// The host notes of the pages (docs/mod-options.md 6.5 and 7.3). Without a session the
 		// reason may be the folders or another copy of SC4 Options API that runs Mod Options
 		// already, so the note points to the log, which names it, rather than guess.
@@ -613,6 +617,109 @@ namespace optionsapi
 		}
 
 		return notice;
+	}
+
+	NoticeSplit SplitPageNotice(std::string const& note, NoticeRuler& ruler)
+	{
+		NoticeSplit split;
+		if (ruler.FitsPageNotice(note))
+		{
+			split.notice = note;
+			return split;
+		}
+
+		// As many whole sentences as fit. Widths only grow with each sentence, so the first that
+		// does not fit ends the search.
+		size_t noticeLength = 0;
+		for (size_t sentenceEnd = note.find(". "); sentenceEnd != std::string::npos; sentenceEnd = note.find(". ", sentenceEnd + 2))
+		{
+			if (!ruler.FitsPageNotice(note.substr(0, sentenceEnd + 1)))
+			{
+				break;
+			}
+
+			noticeLength = sentenceEnd + 1;
+		}
+
+		if (noticeLength > 0)
+		{
+			// The rest starts after the space that ended the notice's last sentence
+			split.notice = note.substr(0, noticeLength);
+			split.rest = note.substr(noticeLength + 1);
+			return split;
+		}
+
+		// A first sentence too long for the line: the longest run of whole words that fits with
+		// "...", without a mark left hanging before it. Shortening that sentence in the notice
+		// and keeping the note whole below still showed most of it twice (the read-only note,
+		// seen in game, 2026-12-20), so the note goes on from the cut instead.
+		size_t cutSpace = std::string::npos;
+		for (size_t space = note.find(' '); space != std::string::npos; space = note.find(' ', space + 1))
+		{
+			std::string words = note.substr(0, space);
+			while (!words.empty() && (words.back() == ',' || words.back() == ';' || words.back() == ':' || words.back() == ' '))
+			{
+				words.pop_back();
+			}
+
+			if (words.empty())
+			{
+				continue;
+			}
+
+			std::string candidate = words + std::string(NOTICE_ELLIPSIS);
+			if (!ruler.FitsPageNotice(candidate))
+			{
+				break;
+			}
+
+			split.notice = std::move(candidate);
+			cutSpace = space;
+		}
+
+		// Only a first word too wide for the line leaves the note whole below
+		if (cutSpace == std::string::npos)
+		{
+			split.notice.clear();
+			split.isNoteWhole = true;
+			return split;
+		}
+
+		split.rest = std::string(NOTICE_ELLIPSIS) + note.substr(cutSpace + 1);
+		return split;
+	}
+
+	std::vector<DisplayLine> ReplaceNoteLines(std::vector<DisplayLine> const& lines, size_t noteIndex, std::string const& text, NoteWrapper& wrapper)
+	{
+		// The note's first line marks its place, and its other lines go with it
+		std::vector<DisplayLine> keptLines;
+		bool hasPlacedText = false;
+		for (DisplayLine const& line : lines)
+		{
+			if (line.setting != noteIndex || line.kind != LineKind::NoteLine)
+			{
+				keptLines.push_back(line);
+				continue;
+			}
+
+			if (hasPlacedText)
+			{
+				continue;
+			}
+
+			hasPlacedText = true;
+			if (text.empty())
+			{
+				continue;
+			}
+
+			for (std::string const& textLine : wrapper.Wrap(text))
+			{
+				keptLines.push_back({ LineKind::NoteLine, noteIndex, 0, textLine });
+			}
+		}
+
+		return keptLines;
 	}
 
 	std::vector<HostNote> BuildOptionsApiNotes(OptionsApiPageFacts const& facts, QueueReport const& report)

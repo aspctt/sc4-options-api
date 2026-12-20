@@ -277,17 +277,20 @@ namespace optionsapi
 
 		/**
 		 * Measures text with a hidden, unwrapped label in the page's body font: notes are
-		 * wrapped a word at a time while the line still fits, and names too wide for their
-		 * place are shortened with "...". Only the window can measure, since only it reaches
-		 * the game's fonts.
+		 * wrapped a word at a time while the line still fits, names too wide for their place
+		 * are shortened with "...", and the page notice's line is measured for the note it
+		 * shares with the page (SplitPageNotice). Only the window can measure, since only it
+		 * reaches the game's fonts.
 		 */
-		class cRuler final : public NoteWrapper
+		class cRuler final : public NoteWrapper, public NoticeRuler
 		{
 		public:
 			/** Measures with this label from now on, or with nothing for null. */
 			void SetLabel(cIGZWin* label);
 
 			std::vector<std::string> Wrap(std::string const& text) override;
+
+			bool FitsPageNotice(std::string const& text) override;
 
 			/** The text, or as much of it as fits the width with "..." after it. */
 			std::string Shorten(std::string const& text, int32_t width);
@@ -474,8 +477,9 @@ namespace optionsapi
 
 			/**
 			 * Shows a page's notice, the most serious of its notes, on its one line: as many of
-			 * the note's whole sentences as fit, the rest left to the note below, which loses
-			 * what the notice shows (docs/mod-options.md 7.5).
+			 * the note's whole sentences as fit, or its first words and "..." when the first
+			 * sentence does not, the rest left to the note below, which loses what the notice
+			 * shows (SplitPageNotice, docs/mod-options.md 7.5).
 			 */
 			void ShowPageNotice(ModPage const& page, std::string const& pageNoticeText);
 
@@ -1601,9 +1605,10 @@ namespace optionsapi
 		/**
 		 * Puts host notes on an entry's page, in order, in place of the ones there before and in
 		 * front of its settings, and the most serious of them in its page notice
-		 * (FindPageNotice). Gives back that severity. Every note stays on the page in full, as
-		 * the notice is one line and may be shortened. The settings keep the values the player
-		 * gave them, so a page whose notes change with a flipped switch loses no edit.
+		 * (FindPageNotice). Gives back that severity. Every note stays on the page in full here;
+		 * when the page is shown, the one in the notice keeps below only what the notice could
+		 * not show (ShowPageNotice). The settings keep the values the player gave them, so a page
+		 * whose notes change with a flipped switch loses no edit.
 		 */
 		NoteSeverity SetPageNotes(ListedMod& mod, std::vector<HostNote> const& notes)
 		{
@@ -1792,6 +1797,11 @@ namespace optionsapi
 			}
 
 			return Shorten(text, room) + kept;
+		}
+
+		bool cRuler::FitsPageNotice(std::string const& text)
+		{
+			return Shorten(text, PAGE_NOTICE_WIDTH) == text;
 		}
 
 		std::vector<std::string> cRuler::Wrap(std::string const& text)
@@ -2369,74 +2379,28 @@ namespace optionsapi
 
 	void cModOptionsWinProc::ShowPageNotice(ModPage const& page, std::string const& pageNoticeText)
 	{
-		// As many of the note's whole sentences as fit the notice's one line go there, and its
-		// note below keeps only the rest, so no sentence shows twice: the note stayed whole
-		// below the notice, one line under the other (seen in game, 2026-12-20). A note whose
-		// first sentence alone does not fit is shortened in the notice with "...", and stays
-		// whole below, the only place it shows in full.
-		size_t noticeLength = 0;
-		for (size_t sentenceEnd = pageNoticeText.find(". "); sentenceEnd != std::string::npos; sentenceEnd = pageNoticeText.find(". ", sentenceEnd + 2))
-		{
-			if (ruler.Shorten(pageNoticeText.substr(0, sentenceEnd + 1), PAGE_NOTICE_WIDTH) != pageNoticeText.substr(0, sentenceEnd + 1))
-			{
-				break;
-			}
-
-			noticeLength = sentenceEnd + 1;
-		}
-
-		if (ruler.Shorten(pageNoticeText, PAGE_NOTICE_WIDTH) == pageNoticeText)
-		{
-			noticeLength = pageNoticeText.size();
-		}
-
-		if (noticeLength == 0)
+		// The notice and the note below share the note's text, so nothing shows twice: the note
+		// stayed whole below the notice, one line under the other (seen in game, 2026-12-20).
+		// Only a first word too wide for the line leaves it whole below, the notice shortened.
+		NoticeSplit const split = SplitPageNotice(pageNoticeText, ruler);
+		if (split.isNoteWhole)
 		{
 			SetText(pageNotice, ruler.Shorten(pageNoticeText, PAGE_NOTICE_WIDTH));
 			return;
 		}
 
-		SetText(pageNotice, pageNoticeText.substr(0, noticeLength));
+		SetText(pageNotice, split.notice);
 
-		// The note the notice came from, by its text: its lines give way to the sentences
-		// the notice left, wrapped as a note is, in the same place
+		// The note the notice came from, by its text: its lines give way to what the notice
+		// left, whole sentences or the cut sentence's rest after "...", in the same place
 		for (size_t noteIndex = 0; noteIndex < page.settings.size(); ++noteIndex)
 		{
 			PageSetting const& note = page.settings[noteIndex];
-			if (!IsHostNote(note) || note.label != pageNoticeText)
+			if (IsHostNote(note) && note.label == pageNoticeText)
 			{
-				continue;
+				lines = ReplaceNoteLines(lines, noteIndex, split.rest, ruler);
+				return;
 			}
-
-			// The rest starts after the space that ended the notice's last sentence
-			std::string const rest = (noticeLength < pageNoticeText.size()) ? pageNoticeText.substr(noticeLength + 1) : std::string();
-			std::vector<DisplayLine> keptLines;
-			bool hasPlacedRest = false;
-			for (DisplayLine const& line : lines)
-			{
-				if (line.setting != noteIndex)
-				{
-					keptLines.push_back(line);
-					continue;
-				}
-
-				if (hasPlacedRest)
-				{
-					continue;
-				}
-
-				hasPlacedRest = true;
-				if (!rest.empty())
-				{
-					for (std::string const& restLine : ruler.Wrap(rest))
-					{
-						keptLines.push_back({ LineKind::NoteLine, noteIndex, 0, restLine });
-					}
-				}
-			}
-
-			lines = std::move(keptLines);
-			return;
 		}
 	}
 

@@ -87,6 +87,22 @@ namespace optionsapi
 		public:
 			std::vector<std::string> Wrap(std::string const& text) override;
 		};
+
+		/**
+		 * Fits a text in the page notice while it has no more characters than a width, standing
+		 * in for the window's ruler, which measures with the game's fonts, so a case says
+		 * exactly where the notice's line ends.
+		 */
+		class LengthRuler final : public NoticeRuler
+		{
+		public:
+			explicit LengthRuler(size_t width);
+
+			bool FitsPageNotice(std::string const& text) override;
+
+		private:
+			size_t width = 0;
+		};
 	}
 
 	//// Constants
@@ -123,6 +139,24 @@ namespace optionsapi
 
 			lines.push_back(text.substr(start));
 			return lines;
+		}
+
+		LengthRuler::LengthRuler(size_t width)
+			: width(width)
+		{
+		}
+
+		bool LengthRuler::FitsPageNotice(std::string const& text)
+		{
+			return text.size() <= width;
+		}
+
+		/** Checks what the page notice shows of a note and what the note keeps below it. */
+		void CheckSplit(TestRun& run, NoticeSplit const& split, std::string_view notice, std::string_view rest, bool isNoteWhole)
+		{
+			CHECK_EQUAL(run, split.notice, notice);
+			CHECK_EQUAL(run, split.rest, rest);
+			CHECK_EQUAL(run, split.isNoteWhole, isNoteWhole);
 		}
 
 		/** The facts of a mod in a given state; problems and marks are set by each case. */
@@ -931,6 +965,97 @@ namespace optionsapi
 		}
 
 		/** The notice box lists the lines shown, then counts the rest. */
+		/** The page notice and its note sharing the note's text (7.5), so nothing shows twice. */
+		void TestNoticeSplit(TestRun& run)
+		{
+			// The read-only note of the run where its first sentence showed twice, in short
+			constexpr char const* NOTE = "Abc.ini is read-only, so its settings cannot be changed. Clear its read-only attribute.";
+
+			run.BeginCase("Notice split: the whole note fits");
+			LengthRuler wide(200);
+			CheckSplit(run, SplitPageNotice(NOTE, wide), NOTE, "", false);
+
+			run.BeginCase("Notice split: whole sentences, the rest below");
+			LengthRuler sentence(60);
+			CheckSplit(run, SplitPageNotice(NOTE, sentence), "Abc.ini is read-only, so its settings cannot be changed.", "Clear its read-only attribute.", false);
+			LengthRuler exact(56);
+			CheckSplit(run, SplitPageNotice(NOTE, exact), "Abc.ini is read-only, so its settings cannot be changed.", "Clear its read-only attribute.", false);
+
+			run.BeginCase("Notice split: a first sentence cut at a word, the note going on after it");
+			LengthRuler narrow(30);
+			CheckSplit(run, SplitPageNotice(NOTE, narrow), "Abc.ini is read-only, so...", "...its settings cannot be changed. Clear its read-only attribute.", false);
+			LengthRuler oneShort(55);
+			CheckSplit(run, SplitPageNotice(NOTE, oneShort), "Abc.ini is read-only, so its settings cannot be...", "...changed. Clear its read-only attribute.", false);
+
+			// "Abc.ini is read-only, so..." needs 27, so at 26 the cut comes after the comma,
+			// which is dropped rather than left hanging before the points
+			run.BeginCase("Notice split: a comma before the cut dropped");
+			LengthRuler afterComma(26);
+			CheckSplit(run, SplitPageNotice(NOTE, afterComma), "Abc.ini is read-only...", "...so its settings cannot be changed. Clear its read-only attribute.", false);
+			LengthRuler semicolon(20);
+			CheckSplit(run, SplitPageNotice("First part; second part follows here.", semicolon), "First part...", "...second part follows here.", false);
+
+			run.BeginCase("Notice split: a first word too wide leaves the note whole below");
+			LengthRuler tiny(8);
+			CheckSplit(run, SplitPageNotice(NOTE, tiny), "", "", true);
+			CheckSplit(run, SplitPageNotice("Unbroken", tiny), "Unbroken", "", false);
+			CheckSplit(run, SplitPageNotice("Unbrokenword", tiny), "", "", true);
+
+			// The note is 87 characters: at 86 its last sentence, which ends the note without a
+			// space after it, goes below; at 87 the whole note fits
+			run.BeginCase("Notice split: the last sentence by one character");
+			LengthRuler oneCharacterShort(86);
+			CheckSplit(run, SplitPageNotice(NOTE, oneCharacterShort), "Abc.ini is read-only, so its settings cannot be changed.", "Clear its read-only attribute.", false);
+			LengthRuler whole(87);
+			CheckSplit(run, SplitPageNotice(NOTE, whole), NOTE, "", false);
+
+			run.BeginCase("Replace note lines: the rest takes the note's place");
+			LineBreakWrapper wrapper;
+			std::vector<DisplayLine> const lines = {
+				{ LineKind::NoteLine, 0, 0, "Abc.ini is read-only, so its" },
+				{ LineKind::NoteLine, 0, 0, "settings cannot be changed." },
+				{ LineKind::Blank, 1, 0, "" },
+				{ LineKind::Heading, 1, 0, "" },
+				{ LineKind::NoteLine, 2, 0, "Another note." },
+				{ LineKind::Checkbox, 3, 0, "" },
+			};
+			CheckLines(run, ReplaceNoteLines(lines, 0, "...its settings\ncannot be changed.", wrapper), {
+				{ LineKind::NoteLine, 0, 0, "...its settings" },
+				{ LineKind::NoteLine, 0, 0, "cannot be changed." },
+				{ LineKind::Blank, 1, 0, "" },
+				{ LineKind::Heading, 1, 0, "" },
+				{ LineKind::NoteLine, 2, 0, "Another note." },
+				{ LineKind::Checkbox, 3, 0, "" },
+			});
+			CheckLines(run, ReplaceNoteLines(lines, 2, "Shorter.", wrapper), {
+				{ LineKind::NoteLine, 0, 0, "Abc.ini is read-only, so its" },
+				{ LineKind::NoteLine, 0, 0, "settings cannot be changed." },
+				{ LineKind::Blank, 1, 0, "" },
+				{ LineKind::Heading, 1, 0, "" },
+				{ LineKind::NoteLine, 2, 0, "Shorter." },
+				{ LineKind::Checkbox, 3, 0, "" },
+			});
+
+			run.BeginCase("Replace note lines: an empty rest takes the note away, nothing else");
+			CheckLines(run, ReplaceNoteLines(lines, 0, "", wrapper), {
+				{ LineKind::Blank, 1, 0, "" },
+				{ LineKind::Heading, 1, 0, "" },
+				{ LineKind::NoteLine, 2, 0, "Another note." },
+				{ LineKind::Checkbox, 3, 0, "" },
+			});
+
+			// A heading's blank line carries the heading's index, so only the note's own lines
+			// give way when the note shares an index with nothing else
+			std::vector<DisplayLine> const withBlank = {
+				{ LineKind::Blank, 0, 0, "" },
+				{ LineKind::NoteLine, 1, 0, "Note." },
+			};
+			CheckLines(run, ReplaceNoteLines(withBlank, 0, "", wrapper), {
+				{ LineKind::Blank, 0, 0, "" },
+				{ LineKind::NoteLine, 1, 0, "Note." },
+			});
+		}
+
 		void TestNoticeLines(TestRun& run)
 		{
 			std::vector<std::string> const six = { "A", "B", "C", "D", "E", "F" };
@@ -1030,6 +1155,7 @@ namespace optionsapi
 		TestDisplayLines(run);
 		TestChangeCount(run);
 		TestPageNotice(run);
+		TestNoticeSplit(run);
 		TestOptionsApiNotes(run);
 		TestDllNotes(run);
 		TestSwitchSentences(run);

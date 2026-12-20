@@ -404,6 +404,35 @@ namespace optionsapi
 	};
 
 	/**
+	 * Tells whether a text fits the page notice's one line. The window measures text with the
+	 * game's fonts, which only it can reach, so it lends a ruler of its own.
+	 */
+	class NoticeRuler
+	{
+	public:
+		virtual bool FitsPageNotice(std::string const& text) = 0;
+
+	protected:
+		~NoticeRuler(void) = default;
+	};
+
+	/** How the page notice and the note it came from share that note's text (7.5). */
+	struct NoticeSplit
+	{
+		// The notice's text: the note's first whole sentences, or its first words with "..."
+		// after them
+		std::string notice;
+
+		// What the note keeps below the notice: the sentences after the notice's, or "..." and
+		// the rest of the sentence the notice was cut in; empty when the notice holds it all
+		std::string rest;
+
+		// The note's first word alone does not fit the line, so the window shortens the whole
+		// note for the notice and the note stays whole below; notice and rest are then empty
+		bool isNoteWhole = false;
+	};
+
+	/**
 	 * The mod list's rows (docs/mod-options.md 7.3): the entries in their order, with a
 	 * separator line between those SC4 Options API knows settings for and those it knows none
 	 * for, so the mods a player can change here come first. The entries must be ordered
@@ -529,6 +558,21 @@ namespace optionsapi
 	 * severity winning, or null when every note is plain.
 	 */
 	HostNote const* FindPageNotice(std::vector<HostNote> const& notes);
+
+	/**
+	 * Shares a note's text between the page notice's one line and the note below it (7.5): as
+	 * many whole sentences as fit go in the notice, the rest staying below, so no sentence shows
+	 * twice. A first sentence too long for the line is cut at the last word that fits, the
+	 * notice ending in "..." and the note going on after "...", with a comma, semicolon or colon
+	 * left before the cut dropped.
+	 */
+	NoticeSplit SplitPageNotice(std::string const& note, NoticeRuler& ruler);
+
+	/**
+	 * A page's lines with one note's lines given way to a text wrapped as a note is, in the
+	 * same place, or to nothing when the text is empty. Other lines stay as they are.
+	 */
+	std::vector<DisplayLine> ReplaceNoteLines(std::vector<DisplayLine> const& lines, size_t noteIndex, std::string const& text, NoteWrapper& wrapper);
 
 	/**
 	 * SC4 Options API's own page (docs/mod-options.md 6.3 and 8): its version and folders, then,
