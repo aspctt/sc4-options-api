@@ -275,11 +275,11 @@ The design is in [mod-options.md](mod-options.md), its research in
       at the next start after a crash, verified in game with a write cut off
       halfway. 2026-12-20: settings are written the same way, a missing ini is
       created at the close from sc4pac's copy, verified in game on SC4AutoSave)
-- [ ] Built-in entries for Department of Efficiency (whose own button in the
+- [x] Built-in entries for Department of Efficiency (whose own button in the
       stock Play Options window 0.2.0 hides), SC4AutoSave, SCD3D11,
       SC4RenderServices and SC4QueryUIHooks (2026-12-20: all five written from
-      each mod's source, SC4AutoSave's verified in game; the others are checked in
-      game with each mod reading what was written)
+      each mod's source, checked against each released build, and verified in
+      game with each mod reading what was written at its next start)
 - [ ] A header-only helper and an example mod for mod authors
 - [ ] scvk offers its VSync, LiveShadows and MaxFPS through the API (scvk's own
       work, briefed 2026-12-15)

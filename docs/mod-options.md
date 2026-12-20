@@ -805,7 +805,8 @@ Each rule is a case in `tests/`, on the research's eighteen made-up files and te
 5. **Lines** are blank, comment (`;` or `#` first after spaces), section (trimmed line `[Name]`,
    untrimmed inside the brackets), key (text before the first `=`, trimmed), or stray. Section
    and key names ignore ASCII case unless `MatchCase`, which covers section names too, as boost
-   and DoE compare them with case. The first exact section's first matching key is the value. A
+   compares them with case. DoE finds its sections without case (6.4, a known limit there). The
+   first exact section's first matching key is the value. A
    header matching only after trimming inside (`[ AutoSave ]`), or with text after its `]`
    (`[AutoFinance] ; note`), makes its rows read-only ("The [AutoSave] line in X.ini has spaces
    inside its brackets or text after them, so <mod> may not see that section. Mod Options leaves
@@ -1068,20 +1069,23 @@ as unknown. A mod's own file replaces its entry.
 | Mod | Entry |
 |---|---|
 | SC4AutoSave 1.2.x | 4.7 |
-| SC4QueryUIHooks 2.7.x | `[QueryUIHooks]`, `File=SC4QueryUIHooks.ini` (hard-coded, `FileSystem.cpp:29`), IniReader, read in `OnStart` (`QueryUIHooksDllDirector.cpp:246-252`), `NextStart`: `EnableOccupantQuerySounds` Checkbox "Play query sounds", default `true`, `ReadOn=on,enabled,1`, `ReadOff=off,disabled,0`, `Required=yes`; `LogBuildingPluginPath` hidden, `false`. The reader logs an error for each missing key (`existing-mods-check.md`), so both are added at their defaults whenever the file is written, which repairs a partial file; the sound key applies without the other |
-| SCD3D11 0.5.x | `[SCD3D11]`, the file named after the DLL (`FileSystem::GetDllIniFilePath`), read in `OnStart` through IniReader and its own lower-casing that cuts at `;` and `#` (`Settings.cpp:73-86`): `On=on`, `Off=off`, `ReadOn=true,enabled,1`, `ReadOff=false,disabled,0`, `CommentsAfterValues=Keep`, all `NextStart`, each with the switch of its name, which wins. A Note: "These apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer." `LiveShadows` Checkbox, default `off`; `VSync` Checkbox, default `on`; `MaxFPS` Number field "Frame rate limit", 10 to 1000, names `screen` "Twice the display's refresh rate (VSync off only)" and `off` "No limit", default `screen` |
-| SC4RenderServices 0.9.x | `[SC4RenderServices]`, `File=SC4RenderServices.ini` (hard-coded, `RenderServicesDirector.cpp:27`), mINI, read in `OnStart` (`RenderServicesDirector.cpp:104-125`), `NextStart`, `NeededBy=Plop and Paint, Terrain Extensions and Zoning Extensions use its services.`: `UIScale` slider "Panel scale" 0.50 to 3.00 step 0.05, default `1.00` (the ini's documented range; the code clamps to 0.25 to 4.0); `FontSize` slider "Font size", px, 8.0 to 32.0 step 0.5, default `13.0`; `Theme` dropdown `dark`, `light`, `classic`, default `dark`, any other shown as "Other: <value>" |
+| SC4QueryUIHooks 2.7.x | `[QueryUIHooks]`, `File=SC4QueryUIHooks.ini` (hard-coded, `FileSystem.cpp:29`), IniReader, read in `OnStart` (`QueryUIHooksDllDirector.cpp:246-252`), `NextStart`: `EnableOccupantQuerySounds` Checkbox "Play query sounds", described "Plays an item's sound when you click it to open its query window or copy its lot." (the mod's README), default `true`, `ReadOn=on,enabled,1`, `ReadOff=off,disabled,0`, `Required=yes`; `LogBuildingPluginPath` hidden, `false`. The reader stops at the first missing key and logs one error (`existing-mods-check.md`), so both are added at their defaults whenever the file is written, which repairs a partial file; the sound key is read first and applies without the other. Known limit, for hand-edited files only: its IniReader (sc4-dll-utilities `fc08a6d`, `IniReader.h:66-141`) fails the whole file on a line without `=` that does not start with `;` or `[` in its first column (a line of spaces, an indented comment, a `#` comment, a byte order mark before line 1), and the mod then runs on its built-in values while the page shows the file's. Mod Options never writes such a line |
+| SCD3D11 0.5.x | `[SCD3D11]`, the file named after the DLL (`FileSystem::GetDllIniFilePath`), read in `OnStart` through IniReader, which ignores case in names, and `Settings.cpp` (`FromIni`, 73-87), which lower-cases a value and cuts it at `;` and `#`: `On=on`, `Off=off`, `ReadOn=true,enabled,1`, `ReadOff=false,disabled,0`, `CommentsAfterValues=Keep`, all `NextStart`, each with the switch of its name, which wins when SCD3D11 reads its value. A Note: "VSync and the frame rate limit apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer." `LiveShadows` Checkbox, default `off`, described "With this on, SCD3D11 takes over the game's shadows at every start, even when another renderer draws, and the game's own shadows then go missing. Turn it on only with DirectX 11 chosen in Graphic Options.": with it on, 0.5.0's `OnStart` installs its shadow hooks without asking which driver draws (`cGDriversCOMDirector.cpp:124-129`, `LiveShadowHooks.cpp:589-666`), and they move the game's shadows into a shadow map only its own driver draws, so under scvk no shadow shows (seen in game, 2026-12-20); with it off nothing is hooked; `VSync` Checkbox, default `on`; `MaxFPS` Number field "Frame rate limit", 10 to 1000, names `screen` "Twice the display's refresh rate (VSync off only)" and `off` "No limit", default `screen`. Known limits, for hand-edited files only: `MaxFPS` takes one to nine plain digits (`Settings.cpp:150-160`), so `60.0` or `60.` shows here as a number while SCD3D11 runs on `screen`; and its IniReader (sc4-dll-utilities `111d5e06`, newer than Query UI Hooks' and trimming each line first) fails the whole file on a line that, after trimming, has no `=` and does not start with `;` or `[` (a `#` comment without `=`, stray text), on `[` without `]`, and on a byte order mark before a first line without `=`, while a commented-out `#VSync=off` is only an unknown key it logs. Its log is `Logs\SCD3D11.log` beside the Plugins folder it loads from |
+| SC4RenderServices 0.9.1 to 0.9.x | `[SC4RenderServices]`, `File=SC4RenderServices.ini` (hard-coded, `RenderServicesDirector.cpp:26`, in the DLL's folder), mINI, read once by `Settings::Load` (`Settings.cpp`) from `OnStart` (`RenderServicesDirector.cpp:121`), `NextStart`, `NeededBy=Plop and Paint and Terrain Extensions use its services.` (the two the sc4pac channel lists; Zoning Extensions, outside the channel, called its service at the commit Phase 3 read, but no release of it was checked, so it is left out until one is): `UIScale` slider "Panel scale" 0.50 to 3.00 step 0.05, default `1.00`, described "Scales the panels and their text. The font size below is multiplied by it." (the ini's documented range; the code clamps to 0.25 to 4.0, and the built-in font is loaded at FontSize times UIScale); `FontSize` slider "Font size", px, 8.0 to 32.0 step 0.5, default `13.0`; `Theme` dropdown of the 14 themes 0.9.1 and 0.9.2 accept without case (`ImGuiThemes.cpp:506-520`): `dark`, `light`, `classic`, `forestgreen` "Forest green", `amethyst`, `sapphire`, `amberyellow` "Amber yellow", `dracula`, `catppuccinmocha` "Catppuccin Mocha", `gruvboxhard` "Gruvbox hard", `crimsonvesuvius` "Crimson Vesuvius", `rosequartz` "Rose quartz", `cyberpunk`, `paperandink` "Paper and ink", default `dark`, any other shown as "Other: <value>". 0.9.0 took only the first three, so `MinimumVersion=0.9.1` gives it the read-only page rather than offer it themes it rejects. Its log is `%USERPROFILE%\Documents\SimCity 4\SC4RenderServices.log`, whatever the user folder and wherever Windows keeps the Documents folder; a value it cannot read logs "Invalid <key> value ..." (`Settings.cpp:195`, `:241`, `:262`), a clamped one a warning (`:197`, `:200`, `:264`, `:267`). Without a client it draws nothing unless `ShowDemoPanel=true`, not a row here |
 
 **Department of Efficiency** covers everything DoE's own window offered (decision 2, `OptionsModel.h`
-65-84), since that window no longer opens. Header: `Dll=DepartmentEfficiency.dll`,
-`DllSha256=aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693` (the release DLL in the
-author's repository at 1.0.3, `release/`, which the sc4pac channel's pin matches),
-`File=DepartmentEfficiency.ini`, `FileRequired=yes`, `CreateFile=PacnewOnly`, `Effect=Now`. DoE's
-`BUILD_PROVENANCE.md` says GitHub's primary 1.0.3 zip was replaced on 2026-11-29 by an attested
-rebuild of the same source, which need not be byte-identical; its DLL's hash is added once step 7
-has checked that build, and until then a player with it gets the read-only page ("This build of
-Department of Efficiency is not one SC4 Options API knows, ..."). DoE re-reads its file whenever
-the write time changed, each section on its own schedule, so `Now` needs no code, and each
+65-84), since that window no longer opens. Header: `Dll=DepartmentEfficiency.dll`, two
+`DllSha256` lines, `File=DepartmentEfficiency.ini`, `FileRequired=yes`, `CreateFile=PacnewOnly`,
+`Effect=Now`. The first hash,
+`aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693`, is the release DLL in the
+author's repository at 1.0.3 (`release/`, which the sc4pac channel's pin matches). The second,
+`1b7a1b86c648f5b85e4ab7074af44435c8605e46f58743a9ac25aa6af06ce25d`, is the attested rebuild that
+replaced GitHub's primary 1.0.3 zip on 2026-11-29 (`BUILD_PROVENANCE.md`): the repository's
+workflow built it from commit `fad1435` after checking that the sources, `.dat` and ini there equal
+tag `v1.0.3`'s, and `gh attestation verify` passes for the DLL and its zip (step 7, 2026-12-20). The
+two DLLs differ (another MSVC toolset, and the build id in one log line), the `.dat` is the same,
+and the rebuild's ini differs only in its CRLF line endings, which DoE strips. DoE re-reads its file
+whenever the write time changed, each section on its own schedule, so `Now` needs no code, and each
 section's `EffectNote` says when:
 
 | Section | Read again (`Plugin.cpp`) | `EffectNote` |
@@ -1090,13 +1094,27 @@ section's `EffectNote` says when:
 | `[UtilityResearch]` | each SimNewDay while `Enabled=true` (`:1334-1335`), each SimNewMonth (`:1399`), PostCityInit (`:402`) | "Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads." |
 | `[LotDemolition]` | every tenth SimNewDay (`:1333`, then `LotWatch.cpp:377`), each SimNewMonth (`:1429`), PostCityInit (`:418`) | "Department of Efficiency reads this within ten game days, and when a city loads." |
 
-Its parsers turn a whole section `Off` on an unknown key, a duplicate or a bad value
-(`CivicPolicy.h:500`, `UtilityConfig.h:153`, `LotWatch.h:248`). `[AutoFinance]` and
+Every section is also read once at game start (PostAppInit, `Plugin.cpp:250`, `:271`, `:275`),
+so each start logs what it read: `[LotDemolition]` and `[AutoFinance]` in a "config loaded" line
+each, `[UtilityResearch]` in the summary line (`Plugin.cpp:300`). A later read acts only when the file's write time changed
+(`AutoFinance.cpp:88-89`, `LotWatch.cpp:158-159`), `[LotDemolition]` logs only when its own text
+changed (`LotWatch.cpp:168`), and the tenth-day count starts again at each city load
+(`Plugin.cpp:434`).
+
+Its parsers turn a whole section `Off` on an unknown key, a duplicate, a bad value or a line without
+`=` (`CivicPolicy.h:500`, `:512`, `UtilityConfig.h:153`, `:204`, `LotWatch.h:248`, `:274`). Known
+limit, for hand-edited files only: the page then still shows that section's values while DoE runs
+it `Off`; a line without `=` gets only 6.2 rule 6's "It stays as it is." note, and an unknown key
+none. Mod Options never writes such lines. `[AutoFinance]` and
 `[UtilityResearch]` compare keys and words with case and do not cut comments (`MatchCase=yes`,
 `CommentsAfterValues=Drop`: a comment there already turned the section off, and dropping it
 repairs the line). `[LotDemolition]` lower-cases keys and words and cuts at `;` and `#`
 (`LotWatch.h:264-265`), and DoE's own writer keeps those comments (`OptionsModel.h:268`):
-`MatchCase=no`, `CommentsAfterValues=Keep`. Missing keys are added after the section's last line,
+`MatchCase=no`, `CommentsAfterValues=Keep`. DoE finds the section headers themselves without case
+(`IniSections.h:31-50`), where `MatchCase=yes` covers them here, so a hand-edited `[autofinance]` is
+read by DoE but not seen by Mod Options, whose rows then show their `WhenMissing` values and whose
+edit would add a second `[AutoFinance]` that DoE never reads: a known limit, for files DoE's own
+writer never makes. Missing keys are added after the section's last line,
 as DoE's own window does (`OptionsModel.h:297-301`); every key below is one 1.0.3's parsers accept.
 `D` is the shipped value (DoE's default where the shipped file lacks the key), `M` the parser's own
 for a missing key where it differs:
@@ -1143,8 +1161,8 @@ Each row's label is the one DoE 1.0.3's own window gave it, read from the Englis
 ("Consider power plant aging", "Manage neighbor deals", "Manage Electricity Deals", "Monthly
 budget"), so a player who knows that window or DoE's README finds each setting under the same
 words. Two adjustments: that window labelled both reserves "Safety margin", each under its
-family, so here they are "Safety margin (education)" and "Safety margin (health)", which read
-apart wherever labels are listed; and DestroyedDays and AbandonedDays keep its "Wait" with
+family, so here they are "Education safety margin" and "Health safety margin", which read apart
+wherever labels are listed and leave the unit's brackets the only ones on the row; and DestroyedDays and AbandonedDays keep its "Wait" with
 `Unit=days`, as their keys count days where its window counted months (`OptionsModel.h:157-159`).
 Labels of the rows DoE's own window did not name: FinanceMode, UtilityMode and DemolitionMode
 "Mode" (its Department active switch stood for them), UtilityWatch "Watch power, water and
@@ -1280,7 +1298,8 @@ They may stop working while it is off.", with "Turn Off" and "Keep On". The reas
 else (names from the sc4pac channels, dependents from `channel-sweep.md` 2): `NAM.dll` (the Network
 Addon Mod's networks), `memo.submenus.dll` and `SC4ResourceLoadingHooks.dll` (20 packages each),
 `memo.transparent-texture-fix.dll` (11), `SC4CustomOrdinanceHost.dll` and
-`SC4MoreBuildingStyles.dll` (7 each), `SC4RenderServices.dll`, `SC4LuaExtensions.dll`,
+`SC4MoreBuildingStyles.dll` (7 each), `SC4QueryUIHooks.dll` (3), `SC4RenderServices.dll` (Plop
+and Paint and Terrain Extensions), `SC4LuaExtensions.dll`,
 `CustomBudgetDepartments.dll`, `SC4SIM.dll`, `memo.lua-sandbox.dll` and
 `SC4LegalizeGamblingUpgrade.dll` (CAM), `scvk.dll` and `SCD3D11.dll` (Graphic Options then counts
 that renderer as missing). What a saved city loses is *unverified*, hence "may".
@@ -1500,8 +1519,11 @@ lines and the file line always show (G22). It needs no Expanded Tooltips. The pa
 the most serious page-wide note, error ("SC4Foo.ini cannot be read (the file is in use, error
 32), so its settings cannot be changed here.") before warning before information. It takes as
 many of that note's whole sentences as fit its one line, and the note below keeps only the rest,
-so no sentence shows twice (seen doubled in game, 2026-12-20); a note whose first sentence alone
-does not fit is shortened there with "..." and stays whole below. Every other note stays on the
+so no sentence shows twice (seen doubled in game, 2026-12-20). A first sentence too long for the
+line is cut at the last word that fits: the notice ends in "..." and the note below goes on from
+there after "...", so the two read as one text. Shortening that sentence in the notice and keeping
+the note whole below still showed most of it twice (the read-only note, seen in game the same day).
+Only a first word too wide for the line leaves the note whole below. Every other note stays on the
 page in full.
 
 - **Edits stay in the window** for the whole opening, across pages; opening reads every shown file
@@ -1663,16 +1685,35 @@ game-folder cases of steps 5 and 8) asks the user first and puts the files back 
    that ini and back. Found on the way and fixed: the page notice said its note twice (7.5).
 7. **The remaining entries, and each mod reading what was written at its next start** (G27).
    *In game*, SCD3D11, Query UI Hooks and Render Services where they are installed (the test
-   `Plugins` for those not in the game's folder), their inis copied first: SCD3D11 logs `setting VSync
-   = off (SCD3D11.ini)` (`Settings.cpp:126`); SC4AutoSave shows no error box and saves at the new
-   interval; Query UI Hooks with query sounds off plays none on a query; Render Services draws its
-   panels at the new scale and logs no "Invalid" line (`Settings.cpp:267`). DoE, with the
+   `Plugins` for those not in the game's folder), their inis copied first: SCD3D11 logs `[SC4D3D11][init]
+   setting VSync = off (SCD3D11.ini)` (`Settings.cpp:126`) in `Logs\SCD3D11.log` beside the Plugins
+   folder; SC4AutoSave shows no error box and saves at the new interval; Query UI Hooks with query
+   sounds off plays none on a query; Render Services, with `ShowDemoPanel=true` set by hand so it
+   draws a panel, draws it at the new scale and logs no "Invalid" line (`Settings.cpp:195`, `:241`,
+   `:262`). DoE, with the
    downloaded release's hash compared with the entry first, in a running city: `[LotDemolition]`
    `Mode` and both lists changed, and within ten game days DoE logs `[LotDemolish] config loaded`
    with the new zones and reasons (`LotWatch.cpp:181-185`); `EducationReservePercent` added, and
    at the next month `[AutoFinance] config loaded` shows it; no "invalid" line from any section. A
    Notepad edit during the window is reported and kept; a read-only file refused. Restore every
    ini; DoE removed.
+   Done on 2026-12-20: each entry checked against the released mod by five agents, each answer
+   checked again by a second (`work/step7-check.json`), then four runs with the released mods in
+   the test `Plugins` (`tools/stage-step7.ps1` stages them, keeps each run's logs and puts back the
+   folders, the city and the renderer choice; the checklist is `work/step7-ingame-checklist.md`) and
+   SC4AutoSave 1.2.0.0 in the game's folder, every mod reading at its next start what Mod Options
+   wrote: SCD3D11 logged `setting VSync = off` and `setting MaxFPS = 20`, then `VSync off, frame
+   limit: MaxFPS`; Render Services `FontSize=16, Theme=dracula, UIScale=1.5` with its panel redrawn;
+   Query UI Hooks played no query sound; SC4AutoSave, with no error box, saved a minute apart; DoE's
+   attested rebuild logged `[LotDemolish] config loaded` with the new zones and reasons at the city
+   load and within a game day of a change, and `EducationReserve=12%`, at a later start too (run 3;
+   run 2's start lines were lost when DoE trimmed its log at 5 MB), with no invalid line. A Notepad edit during the window was kept and reported, and a read-only file was
+   refused at the opening and at Accept. Found and fixed on the way: GitHub's DoE download is now an
+   attested rebuild, whose hash was added after `gh attestation verify` and a comparison of its
+   sources with tag `v1.0.3`; SCD3D11's `LiveShadows` took every shadow away while scvk drew (seen in
+   game), so its row warns; Render Services 0.9.1 and later accept 14 themes, all offered now, with
+   0.9.0 read-only; Query UI Hooks joined the needed-by list; a note whose first sentence did not fit
+   the notice showed twice (7.5). The known limits of hand-edited files are in 6.4.
 8. **The API, the helper, the example mod**, with the ABI harness of `gzcom-services.md` 3.2 on
    the real header in all four pairings. *In game*, in the test `Plugins`: the example registers
    from PreFrameWorkInit (in the game folder too, with the user's approval; *unverified* so far);
@@ -1762,9 +1803,9 @@ game through temporary cheats; its report is
    (Failed loads in the COM library list: answered in 6.5, 2026-12-19.)
 5. **Tutorials:** ignore the button and the `ModOptions` cheat during a city tutorial (proposed),
    or open the window?
-6. **Version ranges:** which Render Services release added its 14 themes; SC4AutoSave before 1.2
-   and Query UI Hooks before 2.7, read at the tags before entries widen; each DoE release's hash,
-   added as the entry is checked against it.
+6. **Version ranges:** SC4AutoSave before 1.2 and Query UI Hooks before 2.7, read at the tags
+   before entries widen; each DoE release's hash, added as the entry is checked against it.
+   (Render Services' 14 themes came in 0.9.1: answered in 6.4, 2026-12-20.)
 7. **Smaller choices:** template pull requests for the helper; the MIT copyright line and a second
    LGPL licence for the existing two headers; the needed-by names checked, NAM warning harder.
 8. **List colours:** the red entry in the sketch was an accident. Proposed to the user on
