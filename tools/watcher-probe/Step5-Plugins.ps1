@@ -6,6 +6,10 @@
 #   pwsh -NoProfile -File tools/watcher-probe/Step5-Plugins.ps1 -Show      after each run
 #   pwsh -NoProfile -File tools/watcher-probe/Step5-Plugins.ps1 -Restore   after the last run
 #
+# Stage -WithDeclarations also copies the step 6 test files from tools/watcher-probe/step6/:
+# declarations for three of the probes (one with a row of each kind, one for the probe that
+# does not run, one that is not usable) and SC4Step6Kinds.ini, the kinds probe's values.
+#
 # Stage first copies what the test may add or change to logs/step5/<timestamp>/, with a
 # manifest: any file in Plugins with a probe's name (normally none), the user folder's
 # SC4OptionsAPI folder whole and WatcherProbe.log. Then it copies the four probes and
@@ -33,6 +37,12 @@ param(
 	[switch]$Stage,
 	[switch]$Restore,
 	[switch]$Show,
+
+	# Stage only: also copy the step 6 declarations and SC4Step6Kinds.ini into Plugins
+	[switch]$WithDeclarations,
+
+	# Where the step 6 test files are
+	[string]$DeclarationFolder = (Join-Path $PSScriptRoot "step6"),
 
 	# The game's user folder, as tools/run-sc4.ps1 starts the game with -UserDir. Its Plugins
 	# folder gets the probes; its SC4OptionsAPI folder is SC4 Options API's own.
@@ -84,6 +94,12 @@ $shippedFiles = @("SC4Step5ProbeOn.dll", "SC4Step5ProbeOff.dll", "SC4Step5Plain.
 # sc4pac's copy of that ini, which the test never makes but someone may add for an extra case
 $trackedSuffixes = @(".dll", ".ini", "_sc4pacnew.ini")
 $trackedFileNames = @(foreach ($name in $probeNames) { foreach ($suffix in $trackedSuffixes) { "$name$suffix" } })
+
+# The step 6 test files -WithDeclarations copies in, and the files SC4 Options API may make
+# from them: tracked always, so a stage with them and a stage without both restore whole
+$declarationFiles = @("SC4Step5ProbeOn.OptionsAPI.ini", "SC4Step5ProbeOff.OptionsAPI.ini", "SC4Step5Plain.OptionsAPI.ini", "SC4Step6Kinds.ini")
+$trackedFileNames += $declarationFiles
+$trackedFileNames += "SC4Step6Kinds_sc4pacnew.ini"
 
 # SC4 Options API's files that a test must not start with: the queue and the write record are
 # applied at the first start, and what the last close found is shown on its page, so each
@@ -408,6 +424,14 @@ if ($Stage) {
 		}
 	}
 
+	if ($WithDeclarations) {
+		foreach ($fileName in $declarationFiles) {
+			if (-not (Test-Path -LiteralPath (Join-Path $DeclarationFolder $fileName) -PathType Leaf)) {
+				throw "No $fileName in $DeclarationFolder."
+			}
+		}
+	}
+
 	# One stage at a time, so no later backup takes an earlier stage's probes for the
 	# player's own files
 	$openManifest = Find-OpenManifest
@@ -488,8 +512,17 @@ if ($Stage) {
 		Copy-TestFile (Join-Path $BuildFolder $fileName) (Join-Path $pluginsFolder $fileName)
 	}
 
+	if ($WithDeclarations) {
+		foreach ($fileName in $declarationFiles) {
+			Copy-TestFile (Join-Path $DeclarationFolder $fileName) (Join-Path $pluginsFolder $fileName)
+		}
+	}
+
 	Remove-TestItem $watcherLogPath
 	Write-Timeline "staged the step 5 probes in ${pluginsFolder}: SC4Step5ProbeOn, SC4Step5ProbeOff (switched off in its ini), SC4Step5Plain and SC4Step5Failing"
+	if ($WithDeclarations) {
+		Write-Timeline "staged the step 6 declarations and SC4Step6Kinds.ini beside them"
+	}
 	if ($WhatIfPreference) {
 		Write-Host "Nothing was changed (-WhatIf)."
 		exit 0
@@ -638,6 +671,14 @@ foreach ($name in $probeNames) {
 		if (Test-Path -LiteralPath $path -PathType Leaf) {
 			Show-TextFile "$name$suffix" $path
 		}
+	}
+}
+
+# The step 6 values file and sc4pac's copy of it, when staged; the declarations never change
+foreach ($fileName in @("SC4Step6Kinds.ini", "SC4Step6Kinds_sc4pacnew.ini")) {
+	$path = Join-Path $pluginsFolder $fileName
+	if (Test-Path -LiteralPath $path -PathType Leaf) {
+		Show-TextFile $fileName $path
 	}
 }
 
