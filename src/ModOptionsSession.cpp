@@ -23,6 +23,7 @@
 #include "IniDocument.h"
 #include "Logger.h"
 #include "ModOptionsPage.h"
+#include "ModRegistry.h"
 #include "WindowsText.h"
 
 #include <windows.h>
@@ -297,6 +298,17 @@ namespace optionsapi
 
 			startingPlugins.push_back(std::move(plugin));
 		}
+
+		// What each mod's rows show now is what it runs with this session (2.4): the window
+		// marks a chosen value "*" only while it differs from that, so the values are kept
+		// now, before any Accept writes a file.
+		//
+		// A start that applied the queue (after a crash) wrote its files before this, so a mod
+		// that read its file earlier, at its own OnStart, shows the written value as running;
+		// 6.3 accepts that. Our own log row is not read from SC4OptionsAPI.ini here: the
+		// registry keeps the level the director opened the log at (GetLogLevel), which such a
+		// start may have changed in the file after the log was opened.
+		RecordRunningValues(dlls, FindOwnDllPath());
 	}
 
 	void FinishModOptionsSession(void)

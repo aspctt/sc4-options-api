@@ -20,6 +20,7 @@
 //// Dependencies
 
 #include "SettingValues.h"
+#include "ModOptionsPage.h"
 
 #include <limits>
 #include <vector>
@@ -455,6 +456,34 @@ namespace optionsapi
 
 		reading.shownValue = SpellSettingValue(setting, setting.whenMissing);
 		return reading;
+	}
+
+	DocumentReading ReadSettingFromDocument(DeclaredSetting const& setting, IniDocument const& document)
+	{
+		DocumentReading result;
+
+		// The row's own key: its lookup also says whether the row may be written there
+		result.lookup = document.FindKey(setting.section, setting.key, setting.match);
+		result.key.isPresent = result.lookup.hasValue;
+		if (result.lookup.hasValue)
+		{
+			result.key.value = ReadAsMod(result.lookup.value, setting.comments);
+		}
+
+		// The key the mod falls back to without its own, in the same section and read by the
+		// same rules (2.3); only its value matters, as the row never writes it
+		if (!setting.whenMissingKey.empty())
+		{
+			IniKeyLookup const fallback = document.FindKey(setting.section, setting.whenMissingKey, setting.match);
+			result.whenMissingKey.isPresent = fallback.hasValue;
+			if (fallback.hasValue)
+			{
+				result.whenMissingKey.value = ReadAsMod(fallback.value, setting.comments);
+			}
+		}
+
+		result.reading = ReadSettingValue(setting, result.key, result.whenMissingKey);
+		return result;
 	}
 
 	ValueRefusal CheckSettingValue(DeclaredSetting const& setting, std::string_view value)

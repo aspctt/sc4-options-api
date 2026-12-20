@@ -49,10 +49,16 @@
  * The queue on disk (docs/mod-options.md 6.3): Pending.ini read, set aside when it is not one
  * of ours, kept read-only when it cannot be read now, saved and deleted; what a close keeps
  * for the next start; the queue applied at the close for each thing the flush can do with an
- * item, a switch created alone when its _sc4pacnew copy cannot give the file, and at the
- * start with an Enabled=true held back for a DLL the COM does not list; a write the last
- * session left half done, recovered for each decision; and what the window's merging asks
- * the disk.
+ * item, a switch created alone or from its created keys when its _sc4pacnew copy cannot give
+ * the file or its loader ini was removed, the settings edits beside it dropped once Pending.ini
+ * is saved without them, which comes first, a settings creation whose copy no try can read made
+ * from its created keys, a key the mod does not want added never added, a creation from the
+ * edits never made a partial settings file, and a creation the player asked for said when it
+ * holds the switch alone, and at the start with an Enabled=true held back for a DLL the COM
+ * does not list; a write the last session left half done, recovered for each decision, a file
+ * of the switch alone or of the created keys among them whatever became of its copy, NUL bytes
+ * a power cut left, and a file put there since keeping its whole item; and what the window's
+ * merging asks the disk.
  *
  * Every case has a folder of its own under a fresh folder in the temp folder
  * (tests/TestFiles.h), with a game's and a player's Plugins folder and the plugin's own folder
@@ -176,8 +182,14 @@ namespace optionsapi
 		constexpr std::string_view MARKED_PACNEW = "\xEF\xBB\xBF[Admin]\r\nEnabled=true\r\n\r\n[AutoSave]\r\nIntervalInMinutes=15\r\n";
 		constexpr std::string_view TWICE_PACNEW = "[Admin]\nEnabled=true\n[Admin]\nOther=1\n";
 
-		// A file created from edits alone, a loader ini switched off (6.5)
+		// A file created from edits alone, a loader ini switched off or on (6.5)
 		constexpr std::string_view CREATED_OFF = "; Created by SC4 Options API\n[Admin]\nEnabled=false\n";
+		constexpr std::string_view CREATED_ON = "; Created by SC4 Options API\n[Admin]\nEnabled=true\n";
+
+		// A file created from the switch alone at the start, its Enabled=true held back for the
+		// close (6.3, after a crash), and the same once the held switch is written into it
+		constexpr std::string_view CREATED_NOTHING = "; Created by SC4 Options API\n";
+		constexpr std::string_view CREATED_NOTHING_ON = "; Created by SC4 Options API\n\n[Admin]\nEnabled=true\n";
 
 		// A mod's settings file before and after two writes, each a different length, and the
 		// second write cut short. The cut is written out rather than made by Tear: the first
@@ -945,6 +957,477 @@ namespace optionsapi
 					CHECK_EQUAL(run, JoinLines(report.problems), "Lost.ini is missing, and Lost_sc4pacnew.ini, which it was to be created from, is gone too, so the changes waiting for it were dropped.");
 					CHECK_EQUAL(run, JoinLines(report.droppedForMissingDll), "");
 					CheckCounts(run, report, 0, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// A switch folded into a settings creation from sc4pac's copy (6.5), the copy gone
+			// by the close with no created keys to fall back to (PacnewOnly): the switch is kept,
+			// made alone, and the settings edits beside it are dropped with one sentence. The
+			// required key is left out too, as from any file made from the edits. Either way
+			// round and either way switched, so the order the Accepts left is no matter.
+			struct SwitchBesideSettingsCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool isOn = false;
+				bool isSwitchFirst = false;
+				std::string_view createdBytes;
+			};
+
+			SwitchBesideSettingsCase const switchBesideSettings[] = {
+				{ .name = "off, after the settings", .folderName = "Close-SwitchBeside-Off", .isOn = false, .isSwitchFirst = false, .createdBytes = CREATED_OFF },
+				{ .name = "on, before the settings", .folderName = "Close-SwitchBeside-On", .isOn = true, .isSwitchFirst = true, .createdBytes = CREATED_ON },
+			};
+
+			for (SwitchBesideSettingsCase const& beside : switchBesideSettings)
+			{
+				run.BeginCase(std::string("QueueStore Apply at the close: a switch beside settings made alone, its copy gone, ") + beside.name);
+				QueueBench bench(folder, beside.folderName);
+				std::string const dll = bench.User("Mixed.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+					item.edits.insert(beside.isSwitchFirst ? item.edits.begin() : item.edits.end(), MakeSwitchEdit(beside.isOn));
+					item.requiredKeys = { MakeEdit("AutoSave", "FastSave", "true", CommentsAfterValues::Drop) };
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.User("Mixed.ini")), beside.createdBytes);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, was gone. The settings changes waiting for it were dropped. Make them again in Mod Options.");
+					CHECK_EQUAL(run, JoinLines(report.droppedForMissingDll), "");
+					CheckCounts(run, report, 1, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// Created keys kept for CreateFile=Declaration still come first: the copy gone, the
+			// file is made whole from them, the settings and the switch in place, nothing dropped
+			run.BeginCase("QueueStore Apply at the close: a switch beside settings, its copy gone, made from the created keys");
+			{
+				QueueBench bench(folder, "Close-SwitchBeside-Declared");
+				std::string const dll = bench.User("Declared.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+					item.edits.push_back(MakeSwitchEdit(false));
+					item.createdKeys = { MakeEdit("AutoSave", "IntervalInMinutes", "15", CommentsAfterValues::Drop), MakeEdit("AutoSave", "FastSave", "true", CommentsAfterValues::Drop) };
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.User("Declared.ini")), "; Created by SC4 Options API\n[AutoSave]\nIntervalInMinutes=30\nFastSave=true\n\n[Admin]\nEnabled=false\n");
+					CHECK_EQUAL(run, JoinLines(report.problems), "");
+					CheckCounts(run, report, 2, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// A creation from the edits is the switch's own (6.5), but a switch saved alone after
+			// a settings creation was queued (plan step 5's switch path, for a build the
+			// declaration does not know) gives the merged item that source with the settings edit
+			// still in it. The file is made from the switch alone, never as a partial settings
+			// file, and the settings edit is dropped with its sentence.
+			run.BeginCase("QueueStore Apply at the close: a creation from the edits writes the switch alone");
+			{
+				QueueBench bench(folder, "Close-Edits-SwitchAlone");
+				std::string const dll = bench.Game("Merged.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::Edits);
+					item.edits.push_back(MakeSwitchEdit(false));
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.Game("Merged.ini")), CREATED_OFF);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Merged.ini was created with the switch alone, as SC4 Options API may only create it to switch the mod. The settings changes waiting for it were dropped. Make them again in Mod Options.");
+					CheckCounts(run, report, 1, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// Switched back on after that, the switch goes as held and the settings edit stays
+			// alone under the same source: nothing may make the file, so nothing is made
+			run.BeginCase("QueueStore Apply at the close: a creation from the edits without a switch is dropped");
+			{
+				QueueBench bench(folder, "Close-Edits-NoSwitch");
+				std::string const dll = bench.Game("Stray.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)))
+				{
+					QueueReport const report = SaveAndApply(run, bench, { MakeSettingsItem(dll, CreationSource::Edits) }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.Game("Stray.ini")), NO_FILE);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Stray.ini is missing, and SC4 Options API may only create it to switch the mod, so the settings changes waiting for it were dropped.");
+					CHECK_EQUAL(run, JoinLines(report.droppedForMissingDll), "");
+					CheckCounts(run, report, 0, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// Pending.ini is saved with the item reduced to its switch before the file is made,
+			// so the settings edits are gone for good once that save is done: a creation that
+			// fails after it keeps the switch alone queued, and the page says the settings
+			// changes were dropped, as no later try will
+			run.BeginCase("QueueStore Apply at the close: a failed creation from the switch alone keeps the switch");
+			{
+				QueueBench bench(folder, "Close-SwitchBeside-Failed");
+				std::string const dll = bench.User("Mixed.dll");
+				PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+				item.edits.push_back(MakeSwitchEdit(false));
+
+				// A folder where the write record's temporary file goes ("<name>.<process
+				// id>.tmp", as IniFiles.cpp names it): the record cannot be made, so the
+				// creation fails before it writes anything, and Writing.ini is never there to
+				// hold the queue back whole instead
+				std::string const recordTemporary = bench.State("Writing.ini." + std::to_string(GetCurrentProcessId()) + ".tmp");
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, MakeFolder(recordTemporary));
+				if (isReady)
+				{
+					QueueReport report;
+					bench.GetStore().Apply(QueueMoment::Close, noLibraries, report);
+					CHECK_EQUAL(run, ReadTestFile(bench.User("Mixed.ini")), NO_FILE);
+					CHECK_EQUAL(run, JoinLines(report.problems), "The settings changes waiting for Mixed.ini were dropped, as Mixed_sc4pacnew.ini, which it was to be created from, was gone. Make them again in Mod Options.");
+					CheckCounts(run, report, 0, 1, 0);
+					CheckQueueHolds(run, bench, { MakeSwitchItem(dll, CreationSource::Pacnew, false) });
+				}
+			}
+
+			// The review's case: Pending.ini cannot be saved at the close (another program holds
+			// it), so had the file been made from the switch alone, Pending.ini would still list
+			// the settings edits it left out, and the next start, finding the bare file, would
+			// write them into it in place, a partial settings file. The save of the item reduced
+			// to its switch comes first, so its failure creates nothing this time, the item
+			// failing whole; the next start then makes the file from the switch alone.
+			struct SaveFirstCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				CreationSource source = CreationSource::None;
+				char const* droppedSentence = "";
+			};
+
+			SaveFirstCase const saveFirstCases[] = {
+				{ .name = "its copy gone", .folderName = "Close-SaveFirst-Pacnew", .source = CreationSource::Pacnew, .droppedSentence = "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, was gone. The settings changes waiting for it were dropped. Make them again in Mod Options." },
+				{ .name = "from the edits", .folderName = "Close-SaveFirst-Edits", .source = CreationSource::Edits, .droppedSentence = "Mixed.ini was created with the switch alone, as SC4 Options API may only create it to switch the mod. The settings changes waiting for it were dropped. Make them again in Mod Options." },
+			};
+
+			for (SaveFirstCase const& saveFirst : saveFirstCases)
+			{
+				run.BeginCase(std::string("QueueStore Apply at the close: no switch alone made while Pending.ini cannot be saved, ") + saveFirst.name);
+				QueueBench bench(folder, saveFirst.folderName);
+				std::string const dll = bench.User("Mixed.dll");
+				std::string const target = bench.User("Mixed.ini");
+				PendingItem item = MakeSettingsItem(dll, saveFirst.source);
+				item.edits.push_back(MakeSwitchEdit(false));
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason));
+				if (!isReady)
+				{
+					continue;
+				}
+
+				QueueReport closeReport;
+				{
+					HeldFile const holder(HoldSharingReads(bench.State("Pending.ini")));
+					if (CHECK(run, holder.IsOpen()))
+					{
+						bench.GetStore().Apply(QueueMoment::Close, noLibraries, closeReport);
+					}
+				}
+
+				CHECK_EQUAL(run, ReadTestFile(target), NO_FILE);
+				CHECK_EQUAL(run, JoinLines(closeReport.problems), "Mixed.ini was not created this time, as Pending.ini could not be saved first: access denied (error 5).\nPending.ini could not be saved: access denied (error 5). It may still list changes that were saved.");
+				CheckCounts(run, closeReport, 0, 2, 0);
+				CHECK_EQUAL(run, ReadTestFile(bench.State("Pending.ini")), MakeQueue({ item }).Save());
+
+				// The next start reads the same Pending.ini and makes the file then, from the
+				// switch alone, its settings edits dropped and said
+				QueueStore nextStart(bench.GetWriter());
+				QueueReport startReport;
+				CHECK(run, nextStart.Load(startReport));
+				nextStart.RecoverTornWrite(startReport);
+				nextStart.Apply(QueueMoment::Start, noLibraries, startReport);
+				CHECK_EQUAL(run, ReadTestFile(target), CREATED_OFF);
+				CHECK_EQUAL(run, JoinLines(startReport.problems), saveFirst.droppedSentence);
+				CheckCounts(run, startReport, 1, 0, 0);
+				CHECK(run, nextStart.GetQueue().IsEmpty());
+				CHECK_EQUAL(run, ReadTestFile(bench.State("Pending.ini")), NO_FILE);
+			}
+
+			// A switch beside settings whose copy is there at the close but cannot give the file
+			// (6.5): the copy changed since Accept, as an sc4pac update may change it. The switch
+			// is never lost to it: made alone, as for a copy gone, the settings edits dropped
+			// and said, or from the created keys when the item kept them.
+			for (UnusableCopyCase const& copy : unusableCopies)
+			{
+				if (!copy.isPresent)
+				{
+					continue;
+				}
+
+				run.BeginCase(std::string("QueueStore Apply at the close: a switch beside settings made alone, its copy ") + copy.name);
+				QueueBench bench(folder, std::string(copy.folderName) + "-Beside");
+				std::string const dll = bench.User("Mixed.dll");
+				std::string const pacnew = bench.User("Mixed_sc4pacnew.ini");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)) && CHECK(run, WriteTestFile(pacnew, copy.bytes)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+					item.edits.push_back(MakeSwitchEdit(false));
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.User("Mixed.ini")), CREATED_OFF);
+					CHECK_EQUAL(run, ReadTestFile(pacnew), copy.bytes);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, could not be used. The settings changes waiting for it were dropped. Make them again in Mod Options.");
+					CheckCounts(run, report, 1, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+
+				run.BeginCase(std::string("QueueStore Apply at the close: a switch beside settings made from the created keys, its copy ") + copy.name);
+				QueueBench declared(folder, std::string(copy.folderName) + "-Declared");
+				std::string const declaredDll = declared.User("Declared.dll");
+				if (CHECK(run, declared.IsReady()) && CHECK(run, WriteTestFile(declaredDll, DLL_BYTES)) && CHECK(run, WriteTestFile(declared.User("Declared_sc4pacnew.ini"), copy.bytes)))
+				{
+					PendingItem item = MakeSettingsItem(declaredDll, CreationSource::Pacnew);
+					item.edits.push_back(MakeSwitchEdit(false));
+					item.createdKeys = { MakeEdit("AutoSave", "IntervalInMinutes", "15", CommentsAfterValues::Drop), MakeEdit("AutoSave", "FastSave", "true", CommentsAfterValues::Drop) };
+					QueueReport const report = SaveAndApply(run, declared, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(declared.User("Declared.ini")), "; Created by SC4 Options API\n[AutoSave]\nIntervalInMinutes=30\nFastSave=true\n\n[Admin]\nEnabled=false\n");
+					CHECK_EQUAL(run, JoinLines(report.problems), "");
+					CheckCounts(run, report, 2, 0, 0);
+					CheckQueueGone(run, declared);
+				}
+			}
+
+			// A switch alone falls back the same way: the created keys a folded switch kept come
+			// before the bare [Admin] file, as they do for a copy gone (PlanFlush)
+			run.BeginCase("QueueStore Apply at the close: a switch alone made from the created keys, its copy UTF-16");
+			{
+				QueueBench bench(folder, "Close-SwitchOnly-Utf16-Declared");
+				std::string const dll = bench.User("Declared.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)) && CHECK(run, WriteTestFile(bench.User("Declared_sc4pacnew.ini"), UTF16_PACNEW)))
+				{
+					PendingItem item = MakeSwitchItem(dll, CreationSource::Pacnew, false);
+					item.createdKeys = { MakeEdit("AutoSave", "IntervalInMinutes", "15", CommentsAfterValues::Drop) };
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.User("Declared.ini")), "; Created by SC4 Options API\n[AutoSave]\nIntervalInMinutes=15\n\n[Admin]\nEnabled=false\n");
+					CHECK_EQUAL(run, JoinLines(report.problems), "");
+					CheckCounts(run, report, 1, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// Settings alone whose copy is there but no try can read as it is (UTF-16 since an
+			// sc4pac update, say) fall back to the created keys as for a copy gone, rather than
+			// fail at every start and close while the file they fall back to is right there
+			run.BeginCase("QueueStore Apply at the close: a settings creation made from the created keys, its copy UTF-16");
+			{
+				QueueBench bench(folder, "Close-SettingsOnly-Utf16-Declared");
+				std::string const dll = bench.User("Declared.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)) && CHECK(run, WriteTestFile(bench.User("Declared_sc4pacnew.ini"), UTF16_PACNEW)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+					item.createdKeys = { MakeEdit("AutoSave", "IntervalInMinutes", "15", CommentsAfterValues::Drop), MakeEdit("AutoSave", "FastSave", "true", CommentsAfterValues::Drop) };
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.User("Declared.ini")), "; Created by SC4 Options API\n[AutoSave]\nIntervalInMinutes=30\nFastSave=true\n");
+					CHECK_EQUAL(run, JoinLines(report.problems), "");
+					CheckCounts(run, report, 1, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// A row with AddKey=no may be saved from sc4pac's copy when the copy holds its key,
+			// but its key is never among the created keys (SettingsSave.cpp). When the file is
+			// made from those instead, the copy gone or unusable by the close, the edit is left
+			// out and said, so the file never holds a key the mod does not want added; one left
+			// with nothing the player asked for makes no file at all.
+			struct UnaddableCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool hasSettings = false;
+				bool hasSwitch = false;
+				std::string_view copyBytes;
+				bool isCopyPresent = false;
+				std::string_view createdBytes;
+				char const* sentence = "";
+				size_t savedChanges = 0;
+			};
+
+			UnaddableCase const unaddableCases[] = {
+				{ .name = "its copy gone", .folderName = "Close-Unaddable-Gone", .hasSettings = true, .hasSwitch = false, .copyBytes = "", .isCopyPresent = false, .createdBytes = "; Created by SC4 Options API\n[AutoSave]\nIntervalInMinutes=30\n", .sentence = "The change to Fixed in [AutoSave] of Fixing.ini was dropped: Fixing_sc4pacnew.ini, which it was to be created from, was gone, so Fixing.ini is created without Fixed, and Fixing does not want it added.", .savedChanges = 1 },
+				{ .name = "its copy UTF-16, a switch beside it", .folderName = "Close-Unaddable-Utf16", .hasSettings = true, .hasSwitch = true, .copyBytes = UTF16_PACNEW, .isCopyPresent = true, .createdBytes = "; Created by SC4 Options API\n[AutoSave]\nIntervalInMinutes=30\n\n[Admin]\nEnabled=false\n", .sentence = "The change to Fixed in [AutoSave] of Fixing.ini was dropped: Fixing_sc4pacnew.ini, which it was to be created from, could not be used, so Fixing.ini is created without Fixed, and Fixing does not want it added.", .savedChanges = 2 },
+				{ .name = "its copy gone, nothing else asked for", .folderName = "Close-Unaddable-Alone", .hasSettings = false, .hasSwitch = false, .copyBytes = "", .isCopyPresent = false, .createdBytes = NO_FILE, .sentence = "The change to Fixed in [AutoSave] of Fixing.ini was dropped: Fixing_sc4pacnew.ini, which it was to be created from, was gone, so Fixing.ini is created without Fixed, and Fixing does not want it added.", .savedChanges = 0 },
+			};
+
+			for (UnaddableCase const& unaddable : unaddableCases)
+			{
+				run.BeginCase(std::string("QueueStore Apply at the close: a key the mod does not want added left out of the created keys' file, ") + unaddable.name);
+				QueueBench bench(folder, unaddable.folderName);
+				std::string const dll = bench.User("Fixing.dll");
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& (!unaddable.isCopyPresent || CHECK(run, WriteTestFile(bench.User("Fixing_sc4pacnew.ini"), unaddable.copyBytes)));
+				if (!isReady)
+				{
+					continue;
+				}
+
+				PendingItem item = unaddable.hasSettings ? MakeSettingsItem(dll, CreationSource::Pacnew) : MakeItem(LoaderIniPathOf(dll), dll, CreationSource::Pacnew, {});
+				item.edits.push_back(MakeEdit("AutoSave", "Fixed", "false", CommentsAfterValues::Drop));
+				if (unaddable.hasSwitch)
+				{
+					item.edits.push_back(MakeSwitchEdit(false));
+				}
+
+				item.createdKeys = { MakeEdit("AutoSave", "IntervalInMinutes", "15", CommentsAfterValues::Drop) };
+				QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+				CHECK_EQUAL(run, ReadTestFile(bench.User("Fixing.ini")), unaddable.createdBytes);
+				CHECK_EQUAL(run, JoinLines(report.problems), unaddable.sentence);
+				CheckCounts(run, report, unaddable.savedChanges, 0, 0);
+				CheckQueueGone(run, bench);
+			}
+
+			// Pending.ini lagged behind a file made without such a key (its save failed after the
+			// close, or the game crashed before it), so the next start finds the file there and
+			// the edit still queued. The editor adds every missing key, so the edit is dropped
+			// first, rather than add the key the file was made without.
+			run.BeginCase("QueueStore Apply at the start: a key the mod does not want added is not added in place");
+			{
+				QueueBench bench(folder, "Start-Unaddable-InPlace");
+				std::string const dll = bench.User("Fixing.dll");
+				std::string const target = bench.User("Fixing.ini");
+				std::string_view const made = "; Created by SC4 Options API\n[AutoSave]\nIntervalInMinutes=30\n";
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)) && CHECK(run, WriteTestFile(target, made)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+					item.edits.push_back(MakeEdit("AutoSave", "Fixed", "false", CommentsAfterValues::Drop));
+					item.createdKeys = { MakeEdit("AutoSave", "IntervalInMinutes", "15", CommentsAfterValues::Drop) };
+					ListedLibraries const libraries({ dll });
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Start, libraries);
+					CHECK_EQUAL(run, ReadTestFile(target), made);
+					CHECK_EQUAL(run, JoinLines(report.problems), "The change to Fixed in [AutoSave] of Fixing.ini was dropped: Fixing.ini has no Fixed, and Fixing does not want it added.");
+					CheckCounts(run, report, 1, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// A switch queued in place for the loader ini of a DLL that does not run, the ini
+			// removed before the close: the switch is never lost to it, as the DLL would then
+			// load without an ini. The file is made again from the switch alone, any settings
+			// edits beside it dropped and said, as for a copy gone.
+			struct RemovedIniCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool hasSettings = false;
+				char const* sentence = "";
+			};
+
+			RemovedIniCase const removedIniCases[] = {
+				{ .name = "a switch alone", .folderName = "Close-Removed-Switch", .hasSettings = false, .sentence = "" },
+				{ .name = "a switch beside settings", .folderName = "Close-Removed-Mixed", .hasSettings = true, .sentence = "Removed.ini was created with the switch alone, as the file there before was removed. The settings changes waiting for it were dropped. Make them again in Mod Options." },
+			};
+
+			for (RemovedIniCase const& removed : removedIniCases)
+			{
+				run.BeginCase(std::string("QueueStore Apply at the close: a switch for a loader ini removed since made alone, ") + removed.name);
+				QueueBench bench(folder, removed.folderName);
+				std::string const dll = bench.Game("Removed.dll");
+				if (!CHECK(run, bench.IsReady()) || !CHECK(run, WriteTestFile(dll, DLL_BYTES)))
+				{
+					continue;
+				}
+
+				PendingItem item = removed.hasSettings ? MakeSettingsItem(dll, CreationSource::None) : MakeItem(LoaderIniPathOf(dll), dll, CreationSource::None, {});
+				item.edits.push_back(MakeSwitchEdit(false));
+				QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+				CHECK_EQUAL(run, ReadTestFile(bench.Game("Removed.ini")), CREATED_OFF);
+				CHECK_EQUAL(run, JoinLines(report.problems), removed.sentence);
+				CheckCounts(run, report, 1, 0, 0);
+				CheckQueueGone(run, bench);
+			}
+
+			// A switch on needs no file: a DLL without a loader ini loads, so nothing is made,
+			// and the settings beside it go with the item, said as for settings alone
+			run.BeginCase("QueueStore Apply at the close: a switch on for a loader ini removed since makes no file");
+			{
+				QueueBench bench(folder, "Close-Removed-On");
+				std::string const dll = bench.Game("Removed.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::None);
+					item.edits.push_back(MakeSwitchEdit(true));
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.Game("Removed.ini")), NO_FILE);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Removed.ini is gone, so the changes waiting for it were dropped.");
+					CheckCounts(run, report, 0, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// A switch off with sc4pac's copy beside the removed ini: made from the copy, as 6.5
+			// makes a missing loader ini, so the settings beside the switch are kept too
+			run.BeginCase("QueueStore Apply at the close: a switch off for a loader ini removed since is made from its copy");
+			{
+				QueueBench bench(folder, "Close-Removed-Copy");
+				std::string const dll = bench.Game("Removed.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)) && CHECK(run, WriteTestFile(bench.Game("Removed_sc4pacnew.ini"), PACNEW_ON)))
+				{
+					PendingItem item = MakeSettingsItem(dll, CreationSource::None);
+					item.edits.push_back(MakeSwitchEdit(false));
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.Game("Removed.ini")), PACNEW_OFF_30);
+					CHECK_EQUAL(run, JoinLines(report.problems), "");
+					CheckCounts(run, report, 2, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// Without a switch nothing may make it: dropped and said, as before
+			run.BeginCase("QueueStore Apply at the close: settings for a loader ini removed since are dropped");
+			{
+				QueueBench bench(folder, "Close-Removed-Settings");
+				std::string const dll = bench.Game("Removed.dll");
+				if (CHECK(run, bench.IsReady()) && CHECK(run, WriteTestFile(dll, DLL_BYTES)))
+				{
+					QueueReport const report = SaveAndApply(run, bench, { MakeSettingsItem(dll, CreationSource::None) }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.Game("Removed.ini")), NO_FILE);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Removed.ini is gone, so the changes waiting for it were dropped.");
+					CheckCounts(run, report, 0, 0, 0);
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// The host row's "Create X.ini with the settings below" ticked beside a switch, on a
+			// page whose file only sc4pac's copy may give: with the copy gone or unusable the
+			// file holds the switch alone, which the page must say, as the player asked for the
+			// mod's settings and the mod needs them
+			struct RequestedCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool isCopyPresent = false;
+				char const* sentence = "";
+			};
+
+			RequestedCase const requestedCases[] = {
+				{ .name = "its copy gone", .folderName = "Close-Requested-Gone", .isCopyPresent = false, .sentence = "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, was gone, so it holds none of Mixed's settings." },
+				{ .name = "its copy UTF-16", .folderName = "Close-Requested-Utf16", .isCopyPresent = true, .sentence = "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, could not be used, so it holds none of Mixed's settings." },
+			};
+
+			for (RequestedCase const& requested : requestedCases)
+			{
+				run.BeginCase(std::string("QueueStore Apply at the close: a creation asked for, made with the switch alone, ") + requested.name);
+				QueueBench bench(folder, requested.folderName);
+				std::string const dll = bench.User("Mixed.dll");
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& (!requested.isCopyPresent || CHECK(run, WriteTestFile(bench.User("Mixed_sc4pacnew.ini"), UTF16_PACNEW)));
+				if (isReady)
+				{
+					PendingItem item = MakeSwitchItem(dll, CreationSource::Pacnew, false);
+					item.isCreationRequested = true;
+					QueueReport const report = SaveAndApply(run, bench, { item }, QueueMoment::Close, noLibraries);
+					CHECK_EQUAL(run, ReadTestFile(bench.User("Mixed.ini")), CREATED_OFF);
+					CHECK_EQUAL(run, JoinLines(report.problems), requested.sentence);
+					CheckCounts(run, report, 1, 0, 0);
 					CheckQueueGone(run, bench);
 				}
 			}
@@ -1865,6 +2348,33 @@ namespace optionsapi
 				}
 			}
 
+			// A switch beside settings whose copy was gone was being made from the switch alone:
+			// built again the same way, the torn start matches, so it is made whole, and the
+			// settings edits it left out are dropped as the close would have dropped them
+			run.BeginCase("QueueStore RecoverTornWrite: a switch beside settings made again from the switch alone");
+			{
+				QueueBench bench(folder, "Recover-SwitchBeside");
+				std::string const dll = bench.Game("Mixed.dll");
+				std::string const target = bench.Game("Mixed.ini");
+				PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+				item.edits.push_back(MakeSwitchEdit(false));
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, CREATED_OFF.substr(0, CREATED_OFF.size() / 2)))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, CREATED_OFF, std::string()));
+				if (isReady)
+				{
+					QueueReport report;
+					bench.GetStore().RecoverTornWrite(report);
+					CHECK_EQUAL(run, ReadTestFile(target), CREATED_OFF);
+					CheckCounts(run, report, 1, 0, 0);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, was gone. The settings changes waiting for it were dropped. Make them again in Mod Options.");
+					CheckQueueGone(run, bench);
+				}
+			}
+
 			// A switch alone whose copy is gone would now be made from the switch (6.5), but the
 			// torn start is no start of those bytes, so the file is no longer taken for the
 			// creation's: kept, said, the record gone, the item left for the flush to make its
@@ -1889,9 +2399,382 @@ namespace optionsapi
 					CHECK_EQUAL(run, ReadTestFile(target), torn);
 					CHECK_EQUAL(run, ReadTestFile(bench.State("Backups\\Game\\Alone.torn.ini")), NO_FILE);
 					CheckCounts(run, report, 0, 0, 0);
-					CHECK_EQUAL(run, JoinLines(report.problems), "Alone.ini was being created when the game stopped, and the file there now is not the one it was making, so it was left as it is. Its waiting changes are made in it when the game closes.");
+					CHECK_EQUAL(run, JoinLines(report.problems), "Alone.ini was being created when the game stopped, and the file there now is not the one it was making, so it was left as it is, and the waiting changes are made in it instead.");
 					CHECK_EQUAL(run, ReadTestFile(bench.GetWriter().GetJournalPath()), NO_FILE);
 					CHECK_EQUAL(run, bench.GetStore().GetQueue().Save(), MakeQueue({ item }).Save());
+				}
+			}
+
+			// A switch on beside settings whose copy was gone was being made from the switch alone
+			// at the close. The start holds an Enabled=true back for a DLL the COM may not list,
+			// so the file is made whole without it, the comment line alone, the settings edits
+			// dropped as the close would have dropped them, and the switch waits as its own
+			// item: written by the start for a listed DLL, else by the close.
+			struct TornSwitchOnCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool isListed = false;
+			};
+
+			TornSwitchOnCase const tornSwitchOnCases[] = {
+				{ .name = "listed at the start", .folderName = "Recover-SwitchOn-Listed", .isListed = true },
+				{ .name = "not listed at the start", .folderName = "Recover-SwitchOn-Unlisted", .isListed = false },
+			};
+
+			for (TornSwitchOnCase const& switchOn : tornSwitchOnCases)
+			{
+				run.BeginCase(std::string("QueueStore RecoverTornWrite: a switch on beside settings made again without its switch, ") + switchOn.name);
+				QueueBench bench(folder, switchOn.folderName);
+				std::string const dll = bench.Game("Mixed.dll");
+				std::string const target = bench.Game("Mixed.ini");
+				PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+				item.edits.push_back(MakeSwitchEdit(true));
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, CREATED_ON.substr(0, CREATED_ON.size() / 2)))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, CREATED_ON, std::string()));
+				if (!isReady)
+				{
+					continue;
+				}
+
+				QueueReport report;
+				bench.GetStore().RecoverTornWrite(report);
+				CHECK_EQUAL(run, ReadTestFile(target), CREATED_NOTHING);
+				CheckCounts(run, report, 0, 0, 0);
+				CHECK_EQUAL(run, JoinLines(report.problems), "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, was gone. The settings changes waiting for it were dropped. Make them again in Mod Options.");
+				CheckQueueHolds(run, bench, { MakeSwitchItem(dll, CreationSource::None, true) });
+
+				ListedLibraries const startLibraries(switchOn.isListed ? std::vector<std::string>{ dll } : std::vector<std::string>{});
+				QueueReport startReport;
+				bench.GetStore().Apply(QueueMoment::Start, startLibraries, startReport);
+				if (switchOn.isListed)
+				{
+					CHECK_EQUAL(run, ReadTestFile(target), CREATED_NOTHING_ON);
+					CheckCounts(run, startReport, 1, 0, 0);
+					CheckQueueGone(run, bench);
+					continue;
+				}
+
+				CHECK_EQUAL(run, ReadTestFile(target), CREATED_NOTHING);
+				CheckCounts(run, startReport, 0, 0, 1);
+				CheckQueueHolds(run, bench, { MakeSwitchItem(dll, CreationSource::None, true) });
+
+				QueueReport closeReport;
+				bench.GetStore().Apply(QueueMoment::Close, startLibraries, closeReport);
+				CHECK_EQUAL(run, ReadTestFile(target), CREATED_NOTHING_ON);
+				CheckCounts(run, closeReport, 1, 0, 0);
+				CheckQueueGone(run, bench);
+			}
+
+			// The close made the file from the switch alone while sc4pac's copy was gone, and the
+			// copy is back by the next start: the torn bare start is still this creation's, not
+			// a file put there since, so it is made whole from the copy now, rather than left for
+			// the settings edits to be written into it. Switched on, the switch is held back as
+			// from any copy, and the start's Apply writes it for a listed DLL.
+			struct CopyBackCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool hasSettings = false;
+				bool isOn = false;
+				std::string_view copyBytes;
+				std::string_view createdBytes;
+				std::string_view recoveredBytes;
+				size_t recoveredChanges = 0;
+			};
+
+			CopyBackCase const copyBackCases[] = {
+				{ .name = "a switch off beside settings", .folderName = "Recover-CopyBack-Mixed", .hasSettings = true, .isOn = false, .copyBytes = PACNEW_ON, .createdBytes = CREATED_OFF, .recoveredBytes = PACNEW_OFF_30, .recoveredChanges = 2 },
+				{ .name = "a switch off alone", .folderName = "Recover-CopyBack-Alone", .hasSettings = false, .isOn = false, .copyBytes = PACNEW_ON, .createdBytes = CREATED_OFF, .recoveredBytes = PACNEW_OFF, .recoveredChanges = 1 },
+				{ .name = "a switch on beside settings", .folderName = "Recover-CopyBack-On", .hasSettings = true, .isOn = true, .copyBytes = PACNEW_OFF, .createdBytes = CREATED_ON, .recoveredBytes = PACNEW_OFF_30, .recoveredChanges = 1 },
+			};
+
+			for (CopyBackCase const& copyBack : copyBackCases)
+			{
+				run.BeginCase(std::string("QueueStore RecoverTornWrite: a torn creation from the switch alone made from its copy back since, ") + copyBack.name);
+				QueueBench bench(folder, copyBack.folderName);
+				std::string const dll = bench.Game("Mixed.dll");
+				std::string const target = bench.Game("Mixed.ini");
+				std::string const torn(copyBack.createdBytes.substr(0, copyBack.createdBytes.size() / 2));
+				PendingItem item = copyBack.hasSettings ? MakeSettingsItem(dll, CreationSource::Pacnew) : MakeItem(LoaderIniPathOf(dll), dll, CreationSource::Pacnew, {});
+				item.edits.push_back(MakeSwitchEdit(copyBack.isOn));
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, WriteTestFile(bench.Game("Mixed_sc4pacnew.ini"), copyBack.copyBytes))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, torn))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, copyBack.createdBytes, std::string()));
+				if (!isReady)
+				{
+					continue;
+				}
+
+				QueueReport report;
+				bench.GetStore().RecoverTornWrite(report);
+				CHECK_EQUAL(run, ReadTestFile(target), copyBack.recoveredBytes);
+				CHECK_EQUAL(run, ReadTestFile(bench.State("Backups\\Game\\Mixed.torn.ini")), torn);
+				CheckCounts(run, report, copyBack.recoveredChanges, 0, 0);
+				CHECK_EQUAL(run, JoinLines(report.problems), "");
+				if (!copyBack.isOn)
+				{
+					CheckQueueGone(run, bench);
+					continue;
+				}
+
+				CheckQueueHolds(run, bench, { MakeSwitchItem(dll, CreationSource::None, true) });
+				ListedLibraries const libraries({ dll });
+				QueueReport startReport;
+				bench.GetStore().Apply(QueueMoment::Start, libraries, startReport);
+				CHECK_EQUAL(run, ReadTestFile(target), PACNEW_ON_30);
+				CheckCounts(run, startReport, 1, 0, 0);
+				CheckQueueGone(run, bench);
+			}
+
+			// The close made the file from the created keys while sc4pac's copy was gone, and the
+			// copy is back by the next start, so the file built again now comes from the copy.
+			// The torn start is still this creation's: made whole from the copy, not left as a
+			// foreign file to take the edits alone, which would lose every created key past the
+			// tear. Switched on, the switch is held back as from any copy.
+			struct CreatedKeysBackCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool hasSwitch = false;
+				bool isOn = false;
+				std::string_view copyBytes;
+				std::string_view recoveredBytes;
+				size_t recoveredChanges = 0;
+			};
+
+			CreatedKeysBackCase const createdKeysBackCases[] = {
+				{ .name = "settings alone", .folderName = "Recover-CreatedBack-Settings", .hasSwitch = false, .isOn = false, .copyBytes = PACNEW_ON, .recoveredBytes = PACNEW_ON_30, .recoveredChanges = 1 },
+				{ .name = "a switch off beside settings", .folderName = "Recover-CreatedBack-Off", .hasSwitch = true, .isOn = false, .copyBytes = PACNEW_ON, .recoveredBytes = PACNEW_OFF_30, .recoveredChanges = 2 },
+				{ .name = "a switch on beside settings", .folderName = "Recover-CreatedBack-On", .hasSwitch = true, .isOn = true, .copyBytes = PACNEW_OFF, .recoveredBytes = PACNEW_OFF_30, .recoveredChanges = 1 },
+			};
+
+			for (CreatedKeysBackCase const& createdBack : createdKeysBackCases)
+			{
+				run.BeginCase(std::string("QueueStore RecoverTornWrite: a torn creation from the created keys made from its copy back since, ") + createdBack.name);
+				QueueBench bench(folder, createdBack.folderName);
+				std::string const dll = bench.Game("Mixed.dll");
+				std::string const target = bench.Game("Mixed.ini");
+				PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+				if (createdBack.hasSwitch)
+				{
+					item.edits.push_back(MakeSwitchEdit(createdBack.isOn));
+				}
+
+				item.createdKeys = { MakeEdit("AutoSave", "IntervalInMinutes", "15", CommentsAfterValues::Drop), MakeEdit("AutoSave", "FastSave", "0", CommentsAfterValues::Drop) };
+				std::string const closeBytes = BuildCreatedFile(item, FlushAction::CreateFromDeclaration);
+				std::string const torn = closeBytes.substr(0, closeBytes.size() / 2);
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, WriteTestFile(bench.Game("Mixed_sc4pacnew.ini"), createdBack.copyBytes))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, torn))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, closeBytes, std::string()));
+				if (!isReady)
+				{
+					continue;
+				}
+
+				QueueReport report;
+				bench.GetStore().RecoverTornWrite(report);
+				CHECK_EQUAL(run, ReadTestFile(target), createdBack.recoveredBytes);
+				CHECK_EQUAL(run, ReadTestFile(bench.State("Backups\\Game\\Mixed.torn.ini")), torn);
+				CheckCounts(run, report, createdBack.recoveredChanges, 0, 0);
+				CHECK_EQUAL(run, JoinLines(report.problems), "");
+				if (!createdBack.isOn)
+				{
+					CheckQueueGone(run, bench);
+					continue;
+				}
+
+				CheckQueueHolds(run, bench, { MakeSwitchItem(dll, CreationSource::None, true) });
+				ListedLibraries const libraries({ dll });
+				QueueReport startReport;
+				bench.GetStore().Apply(QueueMoment::Start, libraries, startReport);
+				CHECK_EQUAL(run, ReadTestFile(target), PACNEW_ON_30);
+				CheckCounts(run, startReport, 1, 0, 0);
+				CheckQueueGone(run, bench);
+			}
+
+			// A power cut leaves NUL bytes where the creation's bytes should be, which no
+			// comparison of bytes takes for its start, and which the editor refuses. Left for an
+			// in-place write, the switch in it would fail at every start and close, the DLL
+			// loading on. No longer than the record, it is made whole from the item instead.
+			// A switch off alone whose copy is gone (as Pending.ini holds it once reduced), and
+			// a settings edit made from sc4pac's copy
+			struct ZeroFilledCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				bool isSettingsFromCopy = false;
+				std::string_view closeBytes;
+			};
+
+			ZeroFilledCase const zeroFilledCases[] = {
+				{ .name = "a switch alone, its copy gone", .folderName = "Recover-Zeros-Switch", .isSettingsFromCopy = false, .closeBytes = CREATED_OFF },
+				{ .name = "settings from sc4pac's copy", .folderName = "Recover-Zeros-Settings", .isSettingsFromCopy = true, .closeBytes = PACNEW_ON_30 },
+			};
+
+			for (ZeroFilledCase const& zeroFilled : zeroFilledCases)
+			{
+				run.BeginCase(std::string("QueueStore RecoverTornWrite: a torn creation of NUL bytes alone made again, ") + zeroFilled.name);
+				QueueBench bench(folder, zeroFilled.folderName);
+				std::string const dll = bench.Game("Zeroed.dll");
+				std::string const target = bench.Game("Zeroed.ini");
+				std::string const zeros(zeroFilled.closeBytes.size() / 2, '\0');
+				PendingItem const item = zeroFilled.isSettingsFromCopy ? MakeSettingsItem(dll, CreationSource::Pacnew) : MakeSwitchItem(dll, CreationSource::Pacnew, false);
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& (!zeroFilled.isSettingsFromCopy || CHECK(run, WriteTestFile(bench.Game("Zeroed_sc4pacnew.ini"), PACNEW_ON)))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, zeros))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, zeroFilled.closeBytes, std::string()));
+				if (!isReady)
+				{
+					continue;
+				}
+
+				QueueReport report;
+				bench.GetStore().RecoverTornWrite(report);
+				CHECK_EQUAL(run, ReadTestFile(target), zeroFilled.closeBytes);
+				CHECK_EQUAL(run, ReadTestFile(bench.State("Backups\\Game\\Zeroed.torn.ini")), zeros);
+				CheckCounts(run, report, 1, 0, 0);
+				CHECK_EQUAL(run, JoinLines(report.problems), "");
+				CheckQueueGone(run, bench);
+			}
+
+			// sc4pac's copy is there but cannot give the file, so the close was making it from
+			// the switch alone, as for a copy gone: made whole the same way, said the same way
+			run.BeginCase("QueueStore RecoverTornWrite: a switch beside settings made again alone, its copy UTF-16");
+			{
+				QueueBench bench(folder, "Recover-SwitchBeside-Utf16");
+				std::string const dll = bench.Game("Mixed.dll");
+				std::string const target = bench.Game("Mixed.ini");
+				PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+				item.edits.push_back(MakeSwitchEdit(false));
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, WriteTestFile(bench.Game("Mixed_sc4pacnew.ini"), UTF16_PACNEW))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, CREATED_OFF.substr(0, CREATED_OFF.size() / 2)))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, CREATED_OFF, std::string()));
+				if (isReady)
+				{
+					QueueReport report;
+					bench.GetStore().RecoverTornWrite(report);
+					CHECK_EQUAL(run, ReadTestFile(target), CREATED_OFF);
+					CheckCounts(run, report, 1, 0, 0);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, could not be used. The settings changes waiting for it were dropped. Make them again in Mod Options.");
+					CheckQueueGone(run, bench);
+				}
+			}
+
+			// A switch beside settings that would now be made from the switch alone, whose torn
+			// file is not the start of that file: sc4pac's copy gave it before it went, or the
+			// player renamed the copy over it. It is left for an in-place write as any file put
+			// there since, and the item stays whole: the file there takes the settings edits as
+			// any file there does, and the edit of a key cut short is made again whole, so
+			// nothing the player asked for is dropped for a file that was never to be bare.
+			struct ForeignTornCase
+			{
+				char const* name = "";
+				char const* folderName = "";
+				std::string_view found;
+			};
+
+			ForeignTornCase const foreignTornCases[] = {
+				{ .name = "a creation from the copy torn before the copy went", .folderName = "Recover-Foreign-Torn", .found = PACNEW_OFF_30.substr(0, PACNEW_OFF_30.size() / 2) },
+				{ .name = "the copy renamed over the torn file", .folderName = "Recover-Foreign-Renamed", .found = PACNEW_ON },
+			};
+
+			for (ForeignTornCase const& foreign : foreignTornCases)
+			{
+				run.BeginCase(std::string("QueueStore RecoverTornWrite: a torn file not this creation's keeps its whole item, ") + foreign.name);
+				QueueBench bench(folder, foreign.folderName);
+				std::string const dll = bench.Game("Mixed.dll");
+				std::string const target = bench.Game("Mixed.ini");
+				PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+				item.edits.push_back(MakeSwitchEdit(false));
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, foreign.found))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, PACNEW_OFF_30, std::string()));
+				if (!isReady)
+				{
+					continue;
+				}
+
+				QueueReport report;
+				bench.GetStore().RecoverTornWrite(report);
+				CHECK_EQUAL(run, ReadTestFile(target), foreign.found);
+				CheckCounts(run, report, 0, 0, 0);
+				CHECK_EQUAL(run, JoinLines(report.problems), "Mixed.ini was being created when the game stopped, and the file there now is not the one it was making, so it was left as it is, and the waiting changes are made in it instead.");
+				CheckQueueHolds(run, bench, { item });
+
+				ListedLibraries const noLibraries({});
+				QueueReport closeReport;
+				bench.GetStore().Apply(QueueMoment::Close, noLibraries, closeReport);
+				CHECK_EQUAL(run, ReadTestFile(target), PACNEW_OFF_30);
+				CheckCounts(run, closeReport, 2, 0, 0);
+				CHECK_EQUAL(run, JoinLines(closeReport.problems), "");
+				CheckQueueGone(run, bench);
+			}
+
+			// Pending.ini cannot be saved with the item reduced to its switch (another program
+			// holds it): nothing is made whole this start, the record stays, so no settings edit
+			// the file of the switch alone leaves out can be left listed beside it; the next
+			// start makes it whole once it can save
+			run.BeginCase("QueueStore RecoverTornWrite: a switch alone not made again while Pending.ini cannot be saved");
+			{
+				QueueBench bench(folder, "Recover-SaveFirst");
+				std::string const dll = bench.Game("Mixed.dll");
+				std::string const target = bench.Game("Mixed.ini");
+				std::string const torn(CREATED_OFF.substr(0, CREATED_OFF.size() / 2));
+				PendingItem item = MakeSettingsItem(dll, CreationSource::Pacnew);
+				item.edits.push_back(MakeSwitchEdit(false));
+				std::string reason;
+				bool const isReady = CHECK(run, bench.IsReady())
+					&& CHECK(run, WriteTestFile(dll, DLL_BYTES))
+					&& CHECK(run, bench.GetStore().Replace(MakeQueue({ item }), reason))
+					&& CHECK(run, WriteTestFile(target, torn))
+					&& CHECK(run, PlantRecord(bench.GetWriter(), JournalKind::Create, target, CREATED_OFF, std::string()));
+				if (isReady)
+				{
+					std::string const recordBytes = ReadTestFile(bench.GetWriter().GetJournalPath());
+					QueueReport report;
+					{
+						HeldFile const holder(HoldSharingReads(bench.State("Pending.ini")));
+						if (CHECK(run, holder.IsOpen()))
+						{
+							bench.GetStore().RecoverTornWrite(report);
+						}
+					}
+
+					CHECK_EQUAL(run, ReadTestFile(target), torn);
+					CHECK_EQUAL(run, JoinLines(report.problems), "Mixed.ini was being created when the game stopped, and Pending.ini could not be saved first: access denied (error 5). " + std::string(RECORD_KEPT));
+					CHECK_EQUAL(run, ReadTestFile(bench.GetWriter().GetJournalPath()), recordBytes);
+					CHECK_EQUAL(run, ReadTestFile(bench.State("Pending.ini")), MakeQueue({ item }).Save());
+					CHECK_EQUAL(run, bench.GetStore().GetQueue().Save(), MakeQueue({ item }).Save());
+
+					QueueReport nextReport;
+					bench.GetStore().RecoverTornWrite(nextReport);
+					CHECK_EQUAL(run, ReadTestFile(target), CREATED_OFF);
+					CheckCounts(run, nextReport, 1, 0, 0);
+					CHECK_EQUAL(run, JoinLines(nextReport.problems), "Mixed.ini was created with the switch alone, as Mixed_sc4pacnew.ini, which it was to be created from, was gone. The settings changes waiting for it were dropped. Make them again in Mod Options.");
+					CheckQueueGone(run, bench);
 				}
 			}
 

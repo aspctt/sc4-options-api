@@ -877,6 +877,18 @@ namespace optionsapi
 		return true;
 	}
 
+	size_t CountItemChanges(PendingItem const& item)
+	{
+		// A creation asked for alone is one change; beside edits it is part of them, as the
+		// file they go into is made anyway
+		if (item.edits.empty() && item.isCreationRequested)
+		{
+			return 1;
+		}
+
+		return item.edits.size();
+	}
+
 	FlushAction PlanFlush(PendingItem const& item, FlushFacts const& facts)
 	{
 		// The order of 6.3 (G11): a DLL gone drops the item whatever else holds, and a target
@@ -998,7 +1010,9 @@ namespace optionsapi
 			}
 
 			// Missing keys are always added: an edit carries no AddKey rule, so a row with
-			// AddKey=no must not queue an edit for a key its file lacks
+			// AddKey=no must not queue an edit for a key its file lacks, and the queue's flush
+			// drops one whose key went missing since before it gets here (QueueStore.cpp,
+			// CanAddEditKey)
 			IniWriteOptions const options = { .match = edit.match, .comments = edit.comments, .canAddKey = true };
 			if (!IsWritten(document.WriteValue(edit.section, edit.key, edit.value, options).result))
 			{

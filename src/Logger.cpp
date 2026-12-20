@@ -112,6 +112,60 @@ namespace optionsapi
 		logFile = _fsopen(path, "w", _SH_DENYWR);
 	}
 
+	bool LogSetLevel(LogLevel level)
+	{
+		// Only a log this start opened takes a new level. Opening one now would empty
+		// SC4OptionsAPI.log, or create it in a Plugins folder while the game runs, which the
+		// game's folder watcher hears (docs/mod-options.md 6.3), so such a change waits for
+		// the next start, which reads it from SC4OptionsAPI.ini.
+		if (logFile == nullptr)
+		{
+			return false;
+		}
+
+		// A number past off names no level. WriteLine prints a line's own level by its name,
+		// never this one, so such a level could not overrun LEVEL_NAMES, but it would mean
+		// nothing the ini can say either.
+		if (level > LOG_LEVEL_OFF)
+		{
+			return false;
+		}
+
+		// Off keeps the file open and only filters: every level is below it, so WriteLine
+		// writes nothing, and a later level logs on in the same file
+		loggedLevel = level;
+		return true;
+	}
+
+	bool IsLogOpen(void)
+	{
+		// A level of off at the start never opens the file, so it counts as not open, as
+		// does a file that could not be opened
+		return logFile != nullptr;
+	}
+
+	LogLevel GetLogLevel(void)
+	{
+		// Off until LogOpen, which the director calls first thing at OnStart: nothing is
+		// written before it, which is what off says. A log that could not be opened keeps the
+		// level it was given, as that is what the start asked for and what the next start,
+		// reading the same ini, opens it at.
+		return loggedLevel;
+	}
+
+	char const* GetLogLevelName(LogLevel level)
+	{
+		// A number past off names no level. LogOpen takes any number, and one past off lets
+		// no line through, as every line's own level is below it (WriteLine), so it is named
+		// for what it does rather than read past the end of LEVEL_NAMES.
+		if (level > LOG_LEVEL_OFF)
+		{
+			return LEVEL_NAMES[LOG_LEVEL_OFF];
+		}
+
+		return LEVEL_NAMES[level];
+	}
+
 	bool ModuleDirectory(char* outDirectory, size_t capacity)
 	{
 		// Find this DLL from an address inside it

@@ -164,12 +164,16 @@ namespace optionsapi
 		 * Finishes or undoes a write the last session left half done (6.3, torn writes), from
 		 * Writing.ini: a target holding the bytes meant for it is kept; an edit is put back
 		 * from the .previous backup the record names, unless the target holds that backup's
-		 * bytes already; a creation is written again from its queued item. A file put there
-		 * since (longer than a creation's bytes, over 1 MiB, a folder) is kept. The record goes
-		 * once that worked. A target that cannot be read now, a Writing.ini that cannot be read
-		 * now, a creation's source that cannot be read now, and a failed repair keep the record
-		 * for the next start, and meanwhile IniFileWriter writes nothing (UnfinishedWrite).
-		 * Call it after Load and before Apply at the start.
+		 * bytes already; a creation is written again from its queued item, one made from the
+		 * switch alone once Pending.ini holds the item reduced to it, as Apply makes it. A file
+		 * put there since (longer than a creation's bytes, over 1 MiB, a folder, not the start
+		 * of any file the creation may have been writing) is kept, its item left whole for an
+		 * in-place write; NUL bytes alone, as a power cut leaves them, count as a torn start.
+		 * The record goes once that worked. A target that cannot be read now, a Writing.ini
+		 * that cannot be read now, a creation's source that cannot be read now, a Pending.ini
+		 * that cannot be saved first, and a failed repair keep the record for the next start,
+		 * and meanwhile IniFileWriter writes nothing (UnfinishedWrite). Call it after Load and
+		 * before Apply at the start.
 		 */
 		void RecoverTornWrite(QueueReport& report);
 
@@ -179,11 +183,23 @@ namespace optionsapi
 		 * read back by the game's rule for switches and as written for any other key. Written
 		 * and dropped items leave the queue; failed ones stay, as do edits held for the close.
 		 * An edit the editor refuses for good (its key now twice in the file, say) is dropped
-		 * with a problem sentence, as no later try could write it; an item that only switches
-		 * its DLL is created from the switch alone when its _sc4pacnew copy is gone or cannot
-		 * give the file (ModSwitches.h, IsPacnewUsable). A file Windows cannot say is there
-		 * keeps its item queued. While a write record waits for the next start, nothing is
-		 * written and the queue stays whole. Saves the queue after.
+		 * with a problem sentence, as no later try could write it, and so is an edit of a key
+		 * the mod does not want added (one its created and required keys leave out) that the
+		 * file lacks. An item that switches its DLL, alone or beside settings edits, is never
+		 * stuck on its _sc4pacnew copy: when the copy is gone or cannot give the file
+		 * (ModSwitches.h, IsPacnewUsable, or a switch the editor refuses in it), the file is
+		 * made from the item's created keys when it kept them, else from the switch alone, so
+		 * the switch is never lost; a settings creation whose copy no try can read as it is
+		 * falls back to its created keys the same way. Nor is a switch lost with a loader ini
+		 * removed since Accept: the file is made again from the switch alone. A creation from
+		 * the edits writes the switch alone too, as the file is the DLL's loader ini, never a
+		 * partial settings file; one without a switch is dropped. Settings edits a file of the
+		 * switch alone leaves out are dropped with a problem sentence, and Pending.ini is saved
+		 * without them before the file is created, so neither a crash nor a save that fails
+		 * after brings them back to be written into it; when that first save fails, the file
+		 * is not created this time and the item stays queued whole. A file Windows cannot say
+		 * is there keeps its item queued. While a write record waits for the next start,
+		 * nothing is written and the queue stays whole. Saves the queue after.
 		 */
 		void Apply(QueueMoment moment, LibraryList const& libraries, QueueReport& report);
 
@@ -196,10 +212,12 @@ namespace optionsapi
 
 	/**
 	 * What a target file holds on disk now, for the queue's merging (PendingWrites.h): switch
-	 * edits by the game's rule (ModSwitches.h), and until plan step 6 brings the rows' own
-	 * rules, any other edit only when the file holds the same value text, read as the edit's
-	 * comment rule reads it. Reads the files each time it is asked, so it sees them as they
-	 * are at Accept.
+	 * edits by the game's rule (ModSwitches.h), and any other edit only when the file holds
+	 * the same value text, read as the edit's comment rule reads it. The rows' own rules are
+	 * SettingsFileState's (ModRegistry.h), which the window uses at Accept and which asks
+	 * this one for what no row decides: switch edits and keys no row names. This one alone
+	 * also prunes the queue at the opening, before the pages are read. Reads the files each
+	 * time it is asked, so it sees them as they are at Accept.
 	 */
 	class DiskFileState final : public TargetFileState
 	{

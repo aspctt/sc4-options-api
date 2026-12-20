@@ -33,6 +33,7 @@
 
 #include <stdint.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,7 +47,14 @@
  *
  * A failure that may pass (a file in use, a check Windows could not answer) never drops or
  * gives anything up: the item stays queued, or the write record stays for the next start.
- * Only what no later try can change (a DLL gone, a file no reader takes) is dropped.
+ * Only what no later try can change (a DLL gone, a file no reader takes) is dropped, and so is
+ * an edit the file being built cannot take: one the editor refuses, or a key the mod does not
+ * want added that the file lacks (CanAddEditKey). The one drop made ahead of a write is that
+ * of the settings edits a file made from the DLL's switch alone leaves out: Pending.ini loses
+ * them before the file is there (CreateTarget), so a file made without them never gets them
+ * later from a Pending.ini that lagged behind. A key the mod does not want added needs no
+ * such save: a lagging Pending.ini that brings its edit back to a file made without it finds
+ * the key missing, and the edit is dropped again rather than written.
  */
 namespace optionsapi
 {
@@ -96,6 +104,31 @@ namespace optionsapi
 			NotReadBack,
 		};
 
+		/**
+		 * Why a creation's bytes hold the item's switch edits alone (MakeSwitchAlone), its
+		 * other edits and any creation request left out (6.5).
+		 */
+		enum class SwitchAloneCause : uint32_t
+		{
+			// The bytes hold the whole item
+			None,
+
+			// sc4pac's copy the file was to be created from is gone, and the item kept no
+			// created keys to fall back to
+			CopyGone,
+
+			// sc4pac's copy is there but cannot give the file: the editor refuses it, a byte
+			// order mark hides its [Admin], or the switch cannot be written into it
+			CopyUnusable,
+
+			// A creation from the edits, which is the switch's own (CreationSource::Edits)
+			FromEdits,
+
+			// The loader ini the item was to be edited in (CreationSource::None) was there at
+			// Accept and is gone now, so the switch makes it again rather than be lost
+			TargetGone,
+		};
+
 		/** The bytes built for a write, or why none were. */
 		struct BuiltBytes
 		{
@@ -106,6 +139,10 @@ namespace optionsapi
 			// names only: "SC4AutoSave_sc4pacnew.ini could not be read (the file is in use,
 			// error 32)"
 			std::string failureWords;
+
+			// Set when the bytes hold the item's switch alone, so the caller drops the settings
+			// edits the file leaves out and says why (CreateTarget, RewriteTornCreation)
+			SwitchAloneCause switchAloneCause = SwitchAloneCause::None;
 		};
 
 		/**
@@ -473,35 +510,326 @@ namespace optionsapi
 		}
 
 		/**
-		 * Whether an item only switches its DLL (6.5): its target is the DLL's loader ini, by
-		 * the path ignoring ASCII case as SplitForStart compares it, and every edit, one at
-		 * least, is [Admin] Enabled. Such an item is created from the switch alone when its
-		 * _sc4pacnew copy cannot give the file (decision 3 of plan step 5's fixes).
+		 * Whether an item's target is its DLL's loader ini, by the path ignoring ASCII case as
+		 * SplitForStart compares it: only there is [Admin] Enabled the DLL's switch (6.5).
 		 */
-		bool IsSwitchOnly(PendingItem const& item)
+		bool IsLoaderIniItem(PendingItem const& item)
 		{
-			if (item.edits.empty() || !IsSameName(item.targetPath, LoaderIniPathOf(item.dllPath), NameMatch::IgnoringCase))
+			return IsSameName(item.targetPath, LoaderIniPathOf(item.dllPath), NameMatch::IgnoringCase);
+		}
+
+		/**
+		 * Whether an item switches its DLL, alone or beside settings edits: its target is the
+		 * DLL's loader ini and one of its edits is [Admin] Enabled. Such an item is never stuck
+		 * on its _sc4pacnew copy (decision 3 of plan step 5's fixes): a file it cannot be made
+		 * from gives way to the created keys or the switch alone (BuildSwitchFromPacnew).
+		 */
+		bool HasSwitch(PendingItem const& item)
+		{
+			return IsLoaderIniItem(item) && std::any_of(item.edits.begin(), item.edits.end(), IsSwitchEdit);
+		}
+
+		/**
+		 * Whether an item switches its DLL off: its last switch edit reads off by the game's
+		 * rule. The queue's merging keeps one edit per key, so the last is the only one.
+		 */
+		bool IsSwitchingOff(PendingItem const& item)
+		{
+			std::vector<PendingEdit>::const_reverse_iterator const last = std::find_if(item.edits.rbegin(), item.edits.rend(), IsSwitchEdit);
+			return HasSwitch(item) && last != item.edits.rend() && !IsSwitchValueOn(last->value);
+		}
+
+		/**
+		 * Whether an item holds an edit other than its switch, which a file made from the
+		 * switch alone leaves out.
+		 */
+		bool HasLeftOutEdits(PendingItem const& item)
+		{
+			return !std::all_of(item.edits.begin(), item.edits.end(), IsSwitchEdit);
+		}
+
+		/**
+		 * A copy of an item holding its switch edits alone, which is all a file created from
+		 * the edits may hold (6.5). Such a file is the DLL's loader ini (PlanItemFlush plans it
+		 * for no other), made because nothing may give the mod's settings file: sc4pac's copy
+		 * is gone or cannot be used, or the mod lets no one but its own install make it. A
+		 * settings edit written into it would make a partial settings file, which the mod may
+		 * misread as it would a bare [Admin] file. Its created and required keys stay, as
+		 * BuildCreatedFile leaves both out of such a file anyway.
+		 */
+		PendingItem MakeSwitchAlone(PendingItem const& item)
+		{
+			PendingItem switchAlone = item;
+			switchAlone.edits.clear();
+			for (PendingEdit const& edit : item.edits)
 			{
-				return false;
+				if (IsSwitchEdit(edit))
+				{
+					switchAlone.edits.push_back(edit);
+				}
 			}
 
+			return switchAlone;
+		}
+
+		/**
+		 * Why a file holds an item's switch alone, in words that end "X.ini was created with
+		 * the switch alone, as ...": sc4pac's copy gone or unusable since Accept, a creation
+		 * from the edits, which is the switch's own for a mod whose settings file SC4 Options
+		 * API may not make (6.5), or a loader ini removed since Accept. The copy's words also
+		 * say why a file made from the declaration's keys stands in for the copy
+		 * (LeaveOutUnaddableEdits).
+		 */
+		std::string DescribeSwitchAloneCause(PendingItem const& item, SwitchAloneCause cause)
+		{
+			std::string const pacnewName(FileNameOf(PacnewPathOf(item.targetPath)));
+			switch (cause)
+			{
+			case SwitchAloneCause::CopyGone:
+				return pacnewName + ", which it was to be created from, was gone";
+
+			case SwitchAloneCause::CopyUnusable:
+				return pacnewName + ", which it was to be created from, could not be used";
+
+			case SwitchAloneCause::FromEdits:
+				return "SC4 Options API may only create it to switch the mod";
+
+			case SwitchAloneCause::TargetGone:
+				return "the file there before was removed";
+
+			case SwitchAloneCause::None:
+				break;
+			}
+
+			return std::string();
+		}
+
+		/**
+		 * The mod's name as an item knows it, for the page's sentences: its DLL's file name
+		 * without the extension, as the queue keeps no declaration.
+		 */
+		std::string FindDllName(PendingItem const& item)
+		{
+			std::string_view name = FileNameOf(item.dllPath);
+			size_t const dot = name.rfind('.');
+			if (dot != std::string_view::npos)
+			{
+				name = name.substr(0, dot);
+			}
+
+			return std::string(name);
+		}
+
+		/**
+		 * Whether a list of an item's keys names an edit's section and key, ignoring ASCII case
+		 * as the queue's merging compares them: a declaration never has two rows of one file
+		 * whose section and key differ only in case.
+		 */
+		bool HasKey(std::vector<PendingEdit> const& keys, PendingEdit const& edit)
+		{
+			for (PendingEdit const& listed : keys)
+			{
+				if (IsSameName(listed.section, edit.section, NameMatch::IgnoringCase) && IsSameName(listed.key, edit.key, NameMatch::IgnoringCase))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		/**
+		 * Whether the mod lets an item's edit add its key to a file that lacks it (6.2 rule 8).
+		 * The queue keeps no row's AddKey, but an item that kept created keys
+		 * (CreateFile=Declaration) carries the answer: its created keys name every row of the
+		 * file that may add its key and is not Hidden, and its required keys every Hidden or
+		 * Required one that may, so an edit of any other key is a row's with AddKey=no. Such an
+		 * edit is queued only where the file or sc4pac's copy held the key at Accept
+		 * (SettingsSave.cpp), so a file made from the declaration's keys, or one that lost the
+		 * key since, must not get it from the queue: the mod would read a key it does not want
+		 * added. An item without created keys has no list to judge by, and keeps the editor's
+		 * rule of adding every missing key; the switch is the game's own, added wherever it is
+		 * missing (6.5).
+		 */
+		bool CanAddEditKey(PendingItem const& item, PendingEdit const& edit)
+		{
+			if (IsSwitchEdit(edit) || item.createdKeys.empty())
+			{
+				return true;
+			}
+
+			return HasKey(item.createdKeys, edit) || HasKey(item.requiredKeys, edit);
+		}
+
+		/**
+		 * Drops the edits a document cannot take without adding a key the mod does not want
+		 * added (CanAddEditKey): the key, or its section, missing from the file edited in place
+		 * or from sc4pac's copy a creation is made from. The editor adds every missing key it
+		 * is given (ApplyPendingEdits), so they go before it runs. Each gets a problem sentence
+		 * and a warning, and leaves the item for good: written in place a second time, as after
+		 * a Pending.ini that lagged behind the file, the key would still be missing.
+		 */
+		void DropUnaddableEdits(PendingItem& item, IniDocument const& document, std::string_view documentPath, QueueReport& report)
+		{
+			std::string const fileName(FileNameOf(item.targetPath));
+			std::string const documentName(FileNameOf(documentPath));
+			std::vector<PendingEdit> kept;
+			for (PendingEdit const& edit : item.edits)
+			{
+				IniKeyState const state = document.FindKey(edit.section, edit.key, edit.match).state;
+				bool const isMissing = state == IniKeyState::MissingKey || state == IniKeyState::MissingSection;
+				if (!isMissing || CanAddEditKey(item, edit))
+				{
+					kept.push_back(edit);
+					continue;
+				}
+
+				report.problems.push_back("The change to " + edit.key + " in [" + edit.section + "] of " + fileName + " was dropped: " + documentName + " has no " + edit.key + ", and " + FindDllName(item) + " does not want it added.");
+				LogWarn("Dropped the queued change %s=%s in [%s] of %s: %s lacks the key, and the item's created and required keys leave it out, so the mod does not want it added.", edit.key.c_str(), edit.value.c_str(), edit.section.c_str(), item.targetPath.c_str(), documentName.c_str());
+			}
+
+			item.edits = std::move(kept);
+		}
+
+		/** An item without the edits of keys the mod does not want added (CanAddEditKey). */
+		PendingItem WithoutUnaddableEdits(PendingItem const& item)
+		{
+			PendingItem kept = item;
+			kept.edits.clear();
+			for (PendingEdit const& edit : item.edits)
+			{
+				if (CanAddEditKey(item, edit))
+				{
+					kept.edits.push_back(edit);
+				}
+			}
+
+			return kept;
+		}
+
+		/**
+		 * Leaves the edits of keys the mod does not want added (CanAddEditKey) out of an item
+		 * whose file is made from the declaration's keys. BuildCreatedFile writes every edit it
+		 * is given, and such a key is never among the created ones, so the file is made without
+		 * it, as the page says of a file the declaration makes (6.3). That happens to an item
+		 * that was to be made from sc4pac's copy, which held the key at Accept, when the copy is
+		 * gone or cannot give the file now (cause CopyGone or CopyUnusable, None for an item the
+		 * declaration makes, with no copy to name). Each edit left out gets a problem sentence
+		 * and a warning, and leaves the item for good.
+		 */
+		void LeaveOutUnaddableEdits(PendingItem& item, SwitchAloneCause cause, QueueReport& report)
+		{
+			PendingItem kept = WithoutUnaddableEdits(item);
+			if (kept.edits.size() == item.edits.size())
+			{
+				return;
+			}
+
+			std::string const fileName(FileNameOf(item.targetPath));
+			std::string const lead = (cause == SwitchAloneCause::None) ? std::string() : DescribeSwitchAloneCause(item, cause) + ", so ";
+			for (PendingEdit const& edit : item.edits)
+			{
+				if (CanAddEditKey(item, edit))
+				{
+					continue;
+				}
+
+				report.problems.push_back("The change to " + edit.key + " in [" + edit.section + "] of " + fileName + " was dropped: " + lead + fileName + " is created without " + edit.key + ", and " + FindDllName(item) + " does not want it added.");
+				LogWarn("Dropped the queued change %s=%s in [%s] of %s: the file is made from the declaration's keys, which leave the key out, so the mod does not want it added.", edit.key.c_str(), edit.value.c_str(), edit.section.c_str(), item.targetPath.c_str());
+			}
+
+			item = std::move(kept);
+		}
+
+		/**
+		 * Logs each edit MakeSwitchAlone leaves out of an item, once Pending.ini holds the item
+		 * reduced to its switch (SaveSwitchAlone): they are changes the player made, dropped
+		 * for good, so the log names each with why. The page's one sentence for the file comes
+		 * once the creation's outcome is known (NoteSwitchAloneCreated, NoteLeftOutDropped).
+		 */
+		void LogLeftOutEdits(PendingItem const& item, std::string const& why)
+		{
 			for (PendingEdit const& edit : item.edits)
 			{
 				if (!IsSwitchEdit(edit))
 				{
+					LogWarn("Dropped the queued change %s=%s in [%s] of %s: the file is made with the switch alone, as %s.", edit.key.c_str(), edit.value.c_str(), edit.section.c_str(), item.targetPath.c_str(), why.c_str());
+				}
+			}
+		}
+
+		/**
+		 * The page's sentence once a file was created from an item's switch alone (6.5), the
+		 * item as it was queued: the settings changes it dropped, else a creation the player
+		 * asked for on the host row, which the file now made does not honour. Nothing for a
+		 * switch alone that asked for nothing more, as the file is what the player asked for.
+		 */
+		void NoteSwitchAloneCreated(PendingItem const& queued, SwitchAloneCause cause, QueueReport& report)
+		{
+			std::string const fileName(FileNameOf(queued.targetPath));
+			std::string const why = DescribeSwitchAloneCause(queued, cause);
+			if (HasLeftOutEdits(queued))
+			{
+				report.problems.push_back(fileName + " was created with the switch alone, as " + why + ". The settings changes waiting for it were dropped. Make them again in Mod Options.");
+				return;
+			}
+
+			if (queued.isCreationRequested)
+			{
+				report.problems.push_back(fileName + " was created with the switch alone, as " + why + ", so it holds none of " + FindDllName(queued) + "'s settings.");
+				LogWarn("%s was created with the switch alone, as %s, so the creation asked for on its page does not hold the mod's settings.", queued.targetPath.c_str(), why.c_str());
+			}
+		}
+
+		/**
+		 * The page's sentence for the settings edits dropped from an item reduced to its switch
+		 * (SaveSwitchAlone), the item as it was queued, when its file was not created from the
+		 * switch then: the creation failed, a file of that name appeared, or a torn file is
+		 * left for an in-place write. Worded to hold whatever the file does next, as the edits
+		 * are gone from Pending.ini for good.
+		 */
+		void NoteLeftOutDropped(PendingItem const& queued, SwitchAloneCause cause, QueueReport& report)
+		{
+			report.problems.push_back("The settings changes waiting for " + std::string(FileNameOf(queued.targetPath)) + " were dropped, as " + DescribeSwitchAloneCause(queued, cause) + ". Make them again in Mod Options.");
+		}
+
+		/**
+		 * Saves Pending.ini with one target's item reduced to its switch edits
+		 * (MakeSwitchAlone), every other item as the store holds it, in its order (6.3). Called
+		 * before a file is made from that switch alone, so the settings edits it leaves out are
+		 * gone from Pending.ini before the file is there: neither a crash nor a Pending.ini that
+		 * cannot be saved after can bring them back to be written into the bare file in place at
+		 * the next start, which would make the partial settings file the switch alone avoids.
+		 * False with the reason when it was not saved, the store and its file as they were.
+		 */
+		bool SaveSwitchAlone(QueueStore& store, std::string_view targetPath, std::string& outReason)
+		{
+			// Rebuilt item by item rather than merged, as Add keeps the edits of other keys an
+			// item already holds. A reduced item is never larger than the one it replaces, so
+			// Add refuses nothing the queue held, but a refusal is no save either.
+			PendingWrites reduced;
+			NothingHeld state;
+			for (PendingItem const& queued : store.GetQueue().GetItems())
+			{
+				bool const isTarget = IsSameName(queued.targetPath, targetPath, NameMatch::IgnoringCase);
+				if (!reduced.Add(isTarget ? MakeSwitchAlone(queued) : queued, state))
+				{
+					outReason = "an item could not be kept in it";
 					return false;
 				}
 			}
 
-			return true;
+			return store.Replace(reduced, outReason);
 		}
 
 		/**
 		 * Applies an item's edits and required keys to a file's bytes (6.2 rules 7 to 9): the
 		 * target's own for a write in place, the _sc4pacnew copy's for a creation from it.
-		 * Edits the editor refuses are dropped from the item for good. The result is checked
-		 * before anything is written: no line but the edited ones may change, and every edit
-		 * must read back as queued. Nothing is logged: the caller knows what the bytes were for.
+		 * Edits the editor refuses are dropped from the item for good, and so are edits of keys
+		 * the mod does not want added that the source lacks (DropUnaddableEdits). The result is
+		 * checked before anything is written: no line but the edited ones may change, and every
+		 * edit must read back as queued. Only the drops are logged: the caller knows what the
+		 * bytes were for.
 		 */
 		BuiltBytes BuildEditedBytes(PendingItem& item, std::string_view sourcePath, std::string_view sourceBytes, QueueReport& report)
 		{
@@ -518,6 +846,7 @@ namespace optionsapi
 			// Whether the item came with edits, so an item that never had any (a creation kept
 			// for an edit held back at the start) is not taken for one emptied by refusals
 			bool const hasQueuedEdits = !item.edits.empty();
+			DropUnaddableEdits(item, loaded, sourcePath, report);
 			IniDocument edited = loaded;
 			RefusedWrites refused;
 			ApplyPendingEdits(edited, item, refused);
@@ -558,13 +887,59 @@ namespace optionsapi
 		}
 
 		/**
-		 * The bytes for an item that only switches its DLL, created from its _sc4pacnew copy
-		 * (6.5): from the copy when it is usable and the switch reads back from it, else from
-		 * the switch alone, [Admin] and Enabled, as for a DLL without a copy, so a switch is
-		 * never stuck on its copy, which would fail it at every start and close. Switched off,
-		 * the DLL needs none of the settings the copy held; switched on again later, the file
-		 * made here is edited in place. Only a copy that cannot be read now waits for a later
-		 * try, as it may give the file whole then.
+		 * A creation's bytes from the item's created keys (BuildCreatedFile), for an item the
+		 * declaration makes, or one that was to be made from sc4pac's copy when the copy is gone
+		 * or cannot give the file (cause, as LeaveOutUnaddableEdits takes it). Edits of keys the
+		 * mod does not want added are left out first. An item they leave with nothing the player
+		 * asked for is emptied rather than made into a file of the created keys alone, which
+		 * nobody asked for.
+		 */
+		BuiltBytes BuildFromCreatedKeys(PendingItem& item, SwitchAloneCause cause, QueueReport& report)
+		{
+			bool const hasQueuedEdits = !item.edits.empty();
+			LeaveOutUnaddableEdits(item, cause, report);
+
+			BuiltBytes built;
+			built.bytes = BuildCreatedFile(item, FlushAction::CreateFromDeclaration);
+			bool const isEmptied = hasQueuedEdits && item.edits.empty() && !item.isCreationRequested;
+			built.result = isEmptied ? BuildResult::Emptied : BuildResult::Built;
+			return built;
+		}
+
+		/**
+		 * The bytes for a settings creation from its _sc4pacnew copy, without the DLL's switch:
+		 * the copy with the edits applied (BuildFromPacnew). A copy no later try can read as it
+		 * is (over 1 MiB, UTF-16 or NUL bytes, or gone since the flush checked) gives way to the
+		 * item's created keys when it kept them, as a copy gone by the check does (PlanFlush):
+		 * failing instead, the item would fail at every start and close, its changes never
+		 * made, while the file it falls back to is right there. Without created keys it fails
+		 * and stays queued, as the copy may be fixed or come back.
+		 */
+		BuiltBytes BuildSettingsFromPacnew(PendingItem& item, QueueReport& report)
+		{
+			BuiltBytes const fromCopy = BuildFromPacnew(item, report);
+			if (fromCopy.result != BuildResult::SourceRefused || item.createdKeys.empty())
+			{
+				return fromCopy;
+			}
+
+			// Named as the copy stands now, for the sentence of any edit the file leaves out
+			LogInfo("Creating %s from the declaration's keys: %s.", item.targetPath.c_str(), fromCopy.failureWords.c_str());
+			bool const isCopyGone = GetPathState(PacnewPathOf(item.targetPath)) == PathState::Missing;
+			return BuildFromCreatedKeys(item, isCopyGone ? SwitchAloneCause::CopyGone : SwitchAloneCause::CopyUnusable, report);
+		}
+
+		/**
+		 * The bytes for an item that switches its DLL, alone or beside settings edits, created
+		 * from its _sc4pacnew copy (6.5): from the copy when it is usable and the switch is
+		 * written into it and reads back. Else, so a switch is never stuck on its copy, which
+		 * would fail it at every start and close, the file is made as when the copy is gone:
+		 * from the declaration's keys when the item kept them (CreateFile=Declaration), else
+		 * from the switch alone, [Admin] and Enabled, as for a DLL without a copy, any settings
+		 * edits beside it left out (CreateTarget drops them). Switched off, the DLL needs none
+		 * of the settings the copy held; switched on again later, the file made here is edited
+		 * in place. Only a copy that cannot be read now waits for a later try, as it may give
+		 * the file whole then.
 		 */
 		BuiltBytes BuildSwitchFromPacnew(PendingItem& item, QueueReport& report)
 		{
@@ -593,42 +968,95 @@ namespace optionsapi
 			{
 				// Built on a copy of the item, so the fallback starts from the item as queued,
 				// and a switch the editor refuses in the copy names no problem for a file that
-				// is then made without the copy
+				// is then made without the copy. A settings edit the copy refuses beside a
+				// switch it takes is dropped with its sentence, as from any copy. The switch
+				// must still be there: a copy that refuses it ([Admin] twice, say) would make a
+				// file that leaves the DLL loading, the player's switch lost.
 				PendingItem attempt = item;
 				QueueReport attemptReport;
 				BuiltBytes built = BuildEditedBytes(attempt, pacnewPath, pacnew.bytes, attemptReport);
-				if (built.result == BuildResult::Built)
+				if (built.result == BuildResult::Built && HasSwitch(attempt))
 				{
 					item = std::move(attempt);
 					report.problems.insert(report.problems.end(), attemptReport.problems.begin(), attemptReport.problems.end());
 					return built;
 				}
 
-				whyNotFromCopy = built.result == BuildResult::Emptied ? "the switch cannot be written into " + pacnewName : built.failureWords;
+				bool const isSwitchRefused = built.result == BuildResult::Built || built.result == BuildResult::Emptied;
+				whyNotFromCopy = isSwitchRefused ? "the switch cannot be written into " + pacnewName : built.failureWords;
+			}
+
+			// The created keys first, as for a copy gone (PlanFlush): a whole settings file
+			// rather than a bare [Admin] one, which breaks a mod like SC4AutoSave once it is
+			// switched on again. The switch is never left out, so such an item is never emptied.
+			SwitchAloneCause const cause = (pacnew.result == FileReadResult::Missing) ? SwitchAloneCause::CopyGone : SwitchAloneCause::CopyUnusable;
+			if (!item.createdKeys.empty())
+			{
+				LogInfo("Creating %s from the declaration's keys: %s.", item.targetPath.c_str(), whyNotFromCopy.c_str());
+				return BuildFromCreatedKeys(item, cause, report);
 			}
 
 			LogInfo("Creating %s from its switch alone: %s.", item.targetPath.c_str(), whyNotFromCopy.c_str());
 			BuiltBytes fallback;
 			fallback.result = BuildResult::Built;
-			fallback.bytes = BuildCreatedFile(item, FlushAction::CreateFromEdits);
+			fallback.bytes = BuildCreatedFile(MakeSwitchAlone(item), FlushAction::CreateFromEdits);
+			fallback.switchAloneCause = cause;
 			return fallback;
 		}
 
 		/**
+		 * Why a creation from the edits holds the item's switch alone (PlanItemFlush plans it):
+		 * the switch's own source, a loader ini removed since Accept, or sc4pac's copy gone
+		 * with no created keys to fall back to.
+		 */
+		SwitchAloneCause FindFromEditsCause(PendingItem const& item)
+		{
+			switch (item.source)
+			{
+			case CreationSource::Edits:
+				return SwitchAloneCause::FromEdits;
+
+			case CreationSource::None:
+				return SwitchAloneCause::TargetGone;
+
+			case CreationSource::Pacnew:
+			case CreationSource::Declaration:
+				break;
+			}
+
+			return SwitchAloneCause::CopyGone;
+		}
+
+		/**
 		 * The bytes a queued creation writes (6.3): the current _sc4pacnew copy with the edits
-		 * applied, for a switch alone the fallback above, or the file BuildCreatedFile makes
-		 * from the created keys or the edits alone.
+		 * applied, for an item with the DLL's switch the fallback above, else the created keys
+		 * for a copy no try can read; the file BuildCreatedFile makes from the created keys,
+		 * edits of keys the mod does not want added left out; or the switch alone for a
+		 * creation from the edits. The item keeps the edits a file of the switch alone leaves
+		 * out, and the bytes say so (switchAloneCause): the caller drops them once Pending.ini
+		 * is saved without them (CreateTarget, RewriteTornCreation).
 		 */
 		BuiltBytes BuildCreationBytes(PendingItem& item, FlushAction action, QueueReport& report)
 		{
 			if (action == FlushAction::CreateFromPacnew)
 			{
-				return IsSwitchOnly(item) ? BuildSwitchFromPacnew(item, report) : BuildFromPacnew(item, report);
+				return HasSwitch(item) ? BuildSwitchFromPacnew(item, report) : BuildSettingsFromPacnew(item, report);
 			}
 
+			// From the created keys: the item's own source, or for one that was to be made from
+			// sc4pac's copy, the fallback PlanFlush takes when the copy is gone
+			if (action != FlushAction::CreateFromEdits)
+			{
+				SwitchAloneCause const cause = (item.source == CreationSource::Pacnew) ? SwitchAloneCause::CopyGone : SwitchAloneCause::None;
+				return BuildFromCreatedKeys(item, cause, report);
+			}
+
+			// From the edits: the switch's own source, or an item whose copy or loader ini is
+			// gone, planned so by PlanItemFlush rather than dropped
 			BuiltBytes built;
 			built.result = BuildResult::Built;
-			built.bytes = BuildCreatedFile(item, action);
+			built.bytes = BuildCreatedFile(MakeSwitchAlone(item), action);
+			built.switchAloneCause = FindFromEditsCause(item);
 			return built;
 		}
 
@@ -694,8 +1122,16 @@ namespace optionsapi
 		 * Creates an item's missing target (6.3). A file of that name that appeared after the
 		 * check is never written over by a creation: the item is written into it in place
 		 * instead, once, as the flush would have done had it been there already.
+		 *
+		 * A file made from the switch alone leaves the item's settings edits out. Pending.ini is
+		 * saved without them first (SaveSwitchAlone), so they are gone before the file is
+		 * there: written after, a save that fails or a crash would leave them listed, and the
+		 * next start, finding the bare file, would write them into it in place, making the
+		 * partial settings file the switch alone avoids. A save that fails creates nothing this
+		 * time, the item failing whole, so nothing the player asked for is lost. Saved, the
+		 * edits are dropped for good, whatever the creation does next.
 		 */
-		ItemResult CreateTarget(IniFileWriter& writer, PendingItem& item, FlushAction action, QueueReport& report)
+		ItemResult CreateTarget(IniFileWriter& writer, QueueStore& store, PendingItem& item, FlushAction action, QueueReport& report)
 		{
 			BuiltBytes const built = BuildCreationBytes(item, action, report);
 			switch (built.result)
@@ -713,17 +1149,51 @@ namespace optionsapi
 				return ItemResult::Failed;
 			}
 
+			// The item as queued, for the sentence about what the file leaves out
+			PendingItem const queued = item;
+			bool const isLeavingOut = built.switchAloneCause != SwitchAloneCause::None && HasLeftOutEdits(item);
+			if (isLeavingOut)
+			{
+				std::string reason;
+				if (!SaveSwitchAlone(store, item.targetPath, reason))
+				{
+					report.problems.push_back(std::string(FileNameOf(item.targetPath)) + " was not created this time, as Pending.ini could not be saved first: " + reason + ".");
+					LogWarn("Not created %s: it is made with the switch alone, and Pending.ini could not be saved without the settings changes it leaves out first (%s). The change stays queued whole.", item.targetPath.c_str(), reason.c_str());
+					return ItemResult::Failed;
+				}
+
+				// The item counts only what is written from here on, and nothing waits for a
+				// file made without its settings edits
+				LogLeftOutEdits(item, DescribeSwitchAloneCause(queued, built.switchAloneCause));
+				item = MakeSwitchAlone(item);
+			}
+
 			IniWriteReport const created = writer.Create(item.targetPath, built.bytes);
 			if (created.outcome == IniWriteOutcome::AlreadyExists)
 			{
 				LogInfo("%s appeared before it could be created, so the queued changes go into it in place.", item.targetPath.c_str());
+				if (isLeavingOut)
+				{
+					NoteLeftOutDropped(queued, built.switchAloneCause, report);
+				}
+
 				return EditTargetInPlace(writer, item, report);
 			}
 
 			if (created.outcome != IniWriteOutcome::Written)
 			{
 				LogWarn("Not created %s: %s. The change stays queued.", item.targetPath.c_str(), created.reason.c_str());
+				if (isLeavingOut)
+				{
+					NoteLeftOutDropped(queued, built.switchAloneCause, report);
+				}
+
 				return ItemResult::Failed;
+			}
+
+			if (built.switchAloneCause != SwitchAloneCause::None)
+			{
+				NoteSwitchAloneCreated(queued, built.switchAloneCause, report);
 			}
 
 			NoteVirtualStore(created, item.targetPath, report);
@@ -731,8 +1201,8 @@ namespace optionsapi
 		}
 
 		/**
-		 * The page's sentence for an item dropped because its file and its source are
-		 * both gone.
+		 * The page's sentence for an item dropped because its file is missing and nothing may
+		 * make it.
 		 */
 		std::string DescribeSourceGone(PendingItem const& item)
 		{
@@ -742,25 +1212,59 @@ namespace optionsapi
 				return fileName + " is missing, and " + std::string(FileNameOf(PacnewPathOf(item.targetPath))) + ", which it was to be created from, is gone too, so the changes waiting for it were dropped.";
 			}
 
+			// A creation from the edits that holds no switch: such a file is made only to switch
+			// its mod (6.5), never from settings edits alone
+			if (item.source == CreationSource::Edits)
+			{
+				return fileName + " is missing, and SC4 Options API may only create it to switch the mod, so the settings changes waiting for it were dropped.";
+			}
+
 			return fileName + " is gone, so the changes waiting for it were dropped.";
 		}
 
 		/**
-		 * The flush's plan for an item (6.3, G11), except that an item that only switches its
-		 * DLL, whose _sc4pacnew copy is gone, is created from the switch alone rather than
-		 * dropped (6.5): dropping it would lose a switch off the player asked for, and the DLL
-		 * would go on loading without a loader ini.
+		 * The flush's plan for an item (6.3, G11), with two exceptions for the DLL's switch
+		 * (6.5). An item that switches its DLL is created from the switch alone rather than
+		 * dropped when nothing else may make its file: its _sc4pacnew copy gone with no created
+		 * keys to fall back to. Dropping it would lose a switch off the player asked for, and
+		 * the DLL would go on loading without a loader ini. Any settings edits beside the
+		 * switch are dropped then, as there is nothing left to make the settings file from
+		 * (CreateTarget, which saves Pending.ini without them first). A loader ini that was
+		 * there to be edited in place at Accept and is removed since is made again only for a
+		 * switch off: from sc4pac's copy when there is one (BuildSwitchFromPacnew, which falls
+		 * back to the switch alone), as 6.5 makes a missing loader ini, else from the switch
+		 * alone. A switch on needs no file, as a DLL without a loader ini loads, so it goes
+		 * with the item, which IsSwitchEditHeld would also call held. And a creation from the
+		 * edits that holds no switch is dropped, as such a file is made only to switch its mod:
+		 * settings edits alone would make a partial settings file.
 		 */
 		FlushAction PlanItemFlush(PendingItem const& item, FlushFacts const& facts)
 		{
 			FlushAction const action = PlanFlush(item, facts);
-			if (action != FlushAction::DropSourceGone || item.source != CreationSource::Pacnew || !IsSwitchOnly(item))
+			if (action == FlushAction::DropSourceGone && item.source == CreationSource::Pacnew && HasSwitch(item))
 			{
-				return action;
+				LogInfo("%s is gone, so %s is created from its switch alone.", PacnewPathOf(item.targetPath).c_str(), item.targetPath.c_str());
+				return FlushAction::CreateFromEdits;
 			}
 
-			LogInfo("%s is gone, so %s is created from its switch alone.", PacnewPathOf(item.targetPath).c_str(), item.targetPath.c_str());
-			return FlushAction::CreateFromEdits;
+			if (action == FlushAction::DropSourceGone && item.source == CreationSource::None && IsSwitchingOff(item))
+			{
+				if (facts.isPacnewPresent)
+				{
+					LogInfo("%s was removed since its changes were queued, so it is created from %s to switch its DLL off.", item.targetPath.c_str(), PacnewPathOf(item.targetPath).c_str());
+					return FlushAction::CreateFromPacnew;
+				}
+
+				LogInfo("%s was removed since its changes were queued, so it is created from its switch alone.", item.targetPath.c_str());
+				return FlushAction::CreateFromEdits;
+			}
+
+			if (action == FlushAction::CreateFromEdits && !HasSwitch(item))
+			{
+				return FlushAction::DropSourceGone;
+			}
+
+			return action;
 		}
 
 		/**
@@ -776,9 +1280,10 @@ namespace optionsapi
 
 		/**
 		 * Writes one queued item as the flush does (6.3, G11): its facts first, then
-		 * PlanFlush.
+		 * PlanFlush. The store is the one applying it, whose Pending.ini a creation from the
+		 * switch alone saves first (CreateTarget).
 		 */
-		ItemResult WriteItem(IniFileWriter& writer, PendingItem& item, QueueReport& report)
+		ItemResult WriteItem(IniFileWriter& writer, QueueStore& store, PendingItem& item, QueueReport& report)
 		{
 			// Whether each file is there, by what Windows says. A DLL gone drops the item
 			// whatever else holds, so only a DLL that is there needs the target checked, and only
@@ -826,7 +1331,7 @@ namespace optionsapi
 			case FlushAction::CreateFromPacnew:
 			case FlushAction::CreateFromDeclaration:
 			case FlushAction::CreateFromEdits:
-				return CreateTarget(writer, item, action, report);
+				return CreateTarget(writer, store, item, action, report);
 			}
 
 			// An action no enumerator names: the item is kept untouched for a later version
@@ -871,27 +1376,109 @@ namespace optionsapi
 			}
 		}
 
+		/** Whether a build gave bytes a creation can be made whole from. */
+		bool IsBuilt(BuiltBytes const& built)
+		{
+			return built.result == BuildResult::Built || built.result == BuildResult::Emptied;
+		}
+
+		/** Whether a byte is NUL, for std::all_of. */
+		bool IsNulByte(char byte)
+		{
+			return byte == '\0';
+		}
+
+		/**
+		 * Whether a torn creation's file holds NUL bytes alone, and no more of them than the
+		 * record's length: what a power cut leaves where written bytes should be, which
+		 * DecideTornWrite's own comment says only the length can recognise (WriteJournal.cpp).
+		 * No comparison of bytes takes it for the start of the creation, and the editor
+		 * refuses NUL bytes, so left for an in-place write it would fail at every start and
+		 * close, a switch in it never made.
+		 */
+		bool IsZeroFilled(std::string_view foundBytes, uint64_t recordLength)
+		{
+			return foundBytes.size() <= recordLength && std::all_of(foundBytes.begin(), foundBytes.end(), IsNulByte);
+		}
+
+		/**
+		 * Whether found bytes are the start of the file an item that was to be made from
+		 * sc4pac's copy got from its created keys instead (BuildFromCreatedKeys), as the close
+		 * makes it from the whole item, or the start's Apply from the part it writes now, an
+		 * Enabled=true held back. The copy may be back by the next start, and the bytes built
+		 * again then come from it, so only this tells such a torn file from one put there
+		 * since. Taken for a foreign file, it would be edited in place with the edits alone,
+		 * every created key past the tear lost.
+		 */
+		bool IsStartOfCreatedKeysFile(PendingItem const& whole, PendingItem const& now, std::string_view foundBytes)
+		{
+			if (whole.source != CreationSource::Pacnew || whole.createdKeys.empty())
+			{
+				return false;
+			}
+
+			return BuildCreatedFile(WithoutUnaddableEdits(whole), FlushAction::CreateFromDeclaration).starts_with(foundBytes)
+				|| BuildCreatedFile(WithoutUnaddableEdits(now), FlushAction::CreateFromDeclaration).starts_with(foundBytes);
+		}
+
+		/**
+		 * Plans and builds a creation as the flush would for an item whose target is missing
+		 * and whose DLL is there (6.3). A plan that creates nothing (its source gone, nothing
+		 * to fall back to) builds nothing, which counts as a source no try can read.
+		 */
+		BuiltBytes BuildMissingTarget(PendingItem& item, FlushFacts const& facts, QueueReport& report)
+		{
+			FlushAction const action = PlanItemFlush(item, facts);
+			bool const isCreation = action == FlushAction::CreateFromPacnew || action == FlushAction::CreateFromDeclaration || action == FlushAction::CreateFromEdits;
+			if (!isCreation)
+			{
+				BuiltBytes nothing;
+				nothing.result = BuildResult::SourceRefused;
+				return nothing;
+			}
+
+			return BuildCreationBytes(item, action, report);
+		}
+
 		/**
 		 * Writes a creation the last session left half done again, from its queued item (6.3,
 		 * torn writes), and gives back the queue without that item. False, with the queue
-		 * unchanged, when it was not written; a problem sentence then says why, and the record
-		 * stays for the next start when what the creation needs cannot be read now, or goes
-		 * when nothing could ever make the file again.
+		 * unchanged but for an item reduced to its switch (below), when it was not written; a
+		 * problem sentence then says why, and the record stays for the next start when what
+		 * the creation needs cannot be read or saved now, or goes when nothing could ever make
+		 * the file again.
 		 *
 		 * A torn creation is the start of the bytes it was to write, so a file that is not the
 		 * start of the bytes built again now was put there since the game stopped: most likely
 		 * the player renamed X_sc4pacnew.ini over it, as sc4pac's notes ask. It is left as it is
-		 * and the record goes, a problem sentence says so, and the queued item edits it in place
-		 * at the flush as any file that is there (G11). Rewriting it would replace the mod's own
-		 * settings with a bare [Admin] file whenever the copy it was to be made from is gone.
+		 * and the record goes, a problem sentence says so, and the queued item, whole, edits it
+		 * in place at the flush as any file that is there (G11). Rewriting it would replace the
+		 * mod's own settings with a bare [Admin] file whenever the copy it was to be made from
+		 * is gone. Other bytes count as the creation's start too, whatever became of sc4pac's
+		 * copy since: those the close builds for the whole item; for an item with the DLL's
+		 * switch, the file of its switch alone (6.5); for one that was to be made from the copy
+		 * and kept created keys, the file those make (IsStartOfCreatedKeysFile); and NUL bytes
+		 * alone, a power cut's (IsZeroFilled). A copy back by now then makes it whole from the
+		 * copy, rather than leaving a bare or partial start for the item's edits to be written
+		 * into.
 		 *
 		 * Recovery runs at the start, inside the game's loader, so the item is split as Apply
 		 * at the start splits it, as though its DLL were not listed: an Enabled=true for the
 		 * DLL whose loader ini this is stays queued, and Apply then writes it now or holds it
 		 * for the close by the COM's list. Rewritten with it, a DLL the loader passed already
-		 * would stay unloaded but enabled until the first file name change mid-session.
+		 * would stay unloaded but enabled until the first file name change mid-session. That
+		 * holds for a file of the switch alone too, which is then made without its switch on.
+		 *
+		 * A file made whole from the switch alone leaves the item's settings edits out, as at
+		 * the close (CreateTarget): Pending.ini is saved with the item reduced to its switch
+		 * before the file is written, so the edits never go into the bare file later. A save
+		 * that fails keeps the record and writes nothing. A file left as not this creation's
+		 * keeps the item whole, as the file there may well take its settings. What building
+		 * the bytes said of the item's edits (an edit the copy refuses, a key the mod does not
+		 * want added) is told only once the file is written, as only then do those edits
+		 * leave the queue.
 		 */
-		bool RewriteTornCreation(IniFileWriter& writer, PendingWrites const& queue, JournalRecord const& record, std::string const& foundBytes, QueueReport& report, PendingWrites& outQueue)
+		bool RewriteTornCreation(IniFileWriter& writer, QueueStore& store, JournalRecord const& record, std::string const& foundBytes, QueueReport& report, PendingWrites& outQueue)
 		{
 			std::string const fileName(FileNameOf(record.targetPath));
 			std::string const journalPath = writer.GetJournalPath();
@@ -899,6 +1486,10 @@ namespace optionsapi
 			// The found length for the log, whose %llu takes an unsigned long long: a size_t is
 			// at most that wide, so the value is kept whole
 			unsigned long long const foundLength = static_cast<unsigned long long>(foundBytes.size());
+
+			// A copy of the queue held, as saving the item reduced below replaces the store's,
+			// and the item found in it must stay where it is
+			PendingWrites const queue = store.GetQueue();
 
 			// The item the creation was made for, by the path as NTFS compares names
 			PendingItem const* queued = nullptr;
@@ -922,36 +1513,59 @@ namespace optionsapi
 			}
 
 			// The part written now, and an Enabled=true held back with the rest of the queue
+			PendingItem const whole = *queued;
 			PendingItem now;
 			PendingItem held;
-			bool const isHolding = SplitForStart(*queued, false, now, held);
+			bool const isHolding = SplitForStart(whole, false, now, held);
+
+			// Judged before the builds below, which may drop edits from the part written now
+			bool const isStartOfCreatedKeys = IsStartOfCreatedKeysFile(whole, now, foundBytes);
 
 			// Built as the creation would build it, the torn file taken as missing, and the DLL
 			// as present: the file is there half made, and making it whole is what the record
 			// is kept for, whatever became of the DLL since. A copy Windows cannot say is there
 			// may be there: the record waits for a start that can tell.
-			// A plan that creates nothing (its source gone, nothing to fall back to) builds
-			// nothing, which counts as a source no try can read
-			std::string const pacnewPath = PacnewPathOf(now.targetPath);
+			std::string const pacnewPath = PacnewPathOf(whole.targetPath);
 			PathState const pacnewState = GetPathState(pacnewPath);
+			FlushFacts facts;
+			facts.isDllPresent = true;
+			facts.isTargetPresent = false;
+			facts.isPacnewPresent = pacnewState == PathState::Present;
+
+			// What the close builds for the whole item, which alone tells a file made from the
+			// switch alone: the part written now may have lost its switch to the hold. Built on
+			// its own copy, with its sentences kept out of the report, as the part written now
+			// is built again below when the two differ. The part written now keeps its
+			// sentences aside too, until the file is written (above).
 			BuiltBytes built;
-			built.result = BuildResult::SourceRefused;
-			if (now.source == CreationSource::Pacnew && pacnewState == PathState::Unknown)
+			BuiltBytes closeBuilt;
+			QueueReport buildReport;
+			if (whole.source == CreationSource::Pacnew && pacnewState == PathState::Unknown)
 			{
 				built.result = BuildResult::SourceNotRead;
 				built.failureWords = "whether " + std::string(FileNameOf(pacnewPath)) + " is there could not be checked";
 			}
+			else if (!isHolding)
+			{
+				built = BuildMissingTarget(now, facts, buildReport);
+				closeBuilt = built;
+			}
 			else
 			{
-				FlushFacts facts;
-				facts.isDllPresent = true;
-				facts.isTargetPresent = false;
-				facts.isPacnewPresent = pacnewState == PathState::Present;
-				FlushAction const action = PlanItemFlush(now, facts);
-				bool const isCreation = action == FlushAction::CreateFromPacnew || action == FlushAction::CreateFromDeclaration || action == FlushAction::CreateFromEdits;
-				if (isCreation)
+				PendingItem closeItem = whole;
+				QueueReport closeReport;
+				closeBuilt = BuildMissingTarget(closeItem, facts, closeReport);
+				if (closeBuilt.switchAloneCause != SwitchAloneCause::None)
 				{
-					built = BuildCreationBytes(now, action, report);
+					// The file the close made, without the switch on the hold keeps back: the
+					// comment line alone when that switch was the item's only one
+					built.result = BuildResult::Built;
+					built.bytes = BuildCreatedFile(MakeSwitchAlone(now), FlushAction::CreateFromEdits);
+					built.switchAloneCause = closeBuilt.switchAloneCause;
+				}
+				else
+				{
+					built = BuildMissingTarget(now, facts, buildReport);
 				}
 			}
 
@@ -967,7 +1581,7 @@ namespace optionsapi
 			// Nothing can make it again as it is. An emptied build still makes the file whole:
 			// it is there half made already, and its source with the required keys is what the
 			// creation would have left.
-			if (built.result != BuildResult::Built && built.result != BuildResult::Emptied)
+			if (!IsBuilt(built))
 			{
 				report.problems.push_back(fileName + " was being created when the game stopped, and SC4 Options API could not make it again from the queued change, so it was left as it is. It may be incomplete.");
 				LogError("%s was being created when the game stopped and could not be built again from its queued item, so it was left as it is.", record.targetPath.c_str());
@@ -975,16 +1589,40 @@ namespace optionsapi
 				return false;
 			}
 
+			// Whether the file there is the start of what this creation writes (above)
+			bool const isStartOfBuilt = built.bytes.starts_with(foundBytes);
+			bool const isStartOfClose = IsBuilt(closeBuilt) && closeBuilt.bytes.starts_with(foundBytes);
+			bool const isStartOfSwitchAlone = HasSwitch(whole) && BuildCreatedFile(MakeSwitchAlone(whole), FlushAction::CreateFromEdits).starts_with(foundBytes);
+			bool const isTornStart = isStartOfBuilt || isStartOfClose || isStartOfSwitchAlone || isStartOfCreatedKeys || IsZeroFilled(foundBytes, record.length);
+
 			// Not the start of what it would be made of: someone put this file there since the
-			// game stopped, so it is theirs. The record goes, and the item, still queued, edits
-			// it in place at the flush.
-			bool const isTornStart = foundBytes.size() <= built.bytes.size() && built.bytes.compare(0, foundBytes.size(), foundBytes) == 0;
+			// game stopped, so it is theirs. The record goes, and the item, still queued whole,
+			// edits it in place at the flush. Its settings edits stay even when the file built
+			// now would be the switch alone: that file is not the one there, and the one there,
+			// sc4pac's copy renamed over it, say, takes them as any file there does.
 			if (!isTornStart)
 			{
-				report.problems.push_back(fileName + " was being created when the game stopped, and the file there now is not the one it was making, so it was left as it is. Its waiting changes are made in it when the game closes.");
+				report.problems.push_back(fileName + " was being created when the game stopped, and the file there now is not the one it was making, so it was left as it is, and the waiting changes are made in it instead.");
 				LogWarn("%s was being created when the game stopped, but it does not hold the start of the file the creation makes (intended %llu bytes, found %llu), so it was put there since and was left as it is. Its queued changes are made in it in place.", record.targetPath.c_str(), record.length, foundLength);
 				ForgetRecord(journalPath);
 				return false;
+			}
+
+			// The item's settings edits go before the file is made whole from the switch alone:
+			// saved so first, or nothing is done this start
+			SwitchAloneCause const cause = built.switchAloneCause;
+			bool const isLeavingOut = cause != SwitchAloneCause::None && HasLeftOutEdits(whole);
+			if (isLeavingOut)
+			{
+				std::string reason;
+				if (!SaveSwitchAlone(store, whole.targetPath, reason))
+				{
+					report.problems.push_back(fileName + " was being created when the game stopped, and Pending.ini could not be saved first: " + reason + ". " + std::string(RECORD_KEPT_SENTENCE));
+					LogWarn("%s was being created when the game stopped, and Pending.ini could not be saved without the settings changes its file of the switch alone leaves out (%s), so its write record stays for the next start.", record.targetPath.c_str(), reason.c_str());
+					return false;
+				}
+
+				LogLeftOutEdits(whole, DescribeSwitchAloneCause(whole, cause));
 			}
 
 			// The writer replaces the record with one for these bytes first, and removes it once
@@ -994,18 +1632,34 @@ namespace optionsapi
 			if (written.outcome != IniWriteOutcome::Written)
 			{
 				report.problems.push_back(fileName + " was being created when the game stopped, and writing it again failed: " + written.reason + ". It may be incomplete. " + std::string(RECORD_KEPT_SENTENCE));
+				if (isLeavingOut)
+				{
+					NoteLeftOutDropped(whole, cause, report);
+				}
+
 				LogError("%s was being created when the game stopped, and writing it again failed: %s. Its write record stays for the next start.", record.targetPath.c_str(), written.reason.c_str());
 				return false;
 			}
 
-			report.savedChanges += now.edits.size();
+			// What the build said of the edits written now holds from here: they leave the queue
+			report.problems.insert(report.problems.end(), buildReport.problems.begin(), buildReport.problems.end());
+
+			// Made whole from its switch alone, as the creation it repairs was: said as the close
+			// would have said it, and counted as what was written
+			PendingItem writtenPart = now;
+			if (cause != SwitchAloneCause::None)
+			{
+				writtenPart = MakeSwitchAlone(now);
+				NoteSwitchAloneCreated(whole, cause, report);
+			}
+
+			report.savedChanges += CountItemChanges(writtenPart);
 			NoteVirtualStore(written, record.targetPath, report);
 			LogWarn("%s was being created when the game stopped; wrote it again from its queued change (intended %llu bytes, found %llu).", fileName.c_str(), record.length, foundLength);
 
 			// The item leaves the queue, but for the part held back
-			std::string const queuedTarget = queued->targetPath;
 			outQueue = queue;
-			outQueue.Remove(queuedTarget);
+			outQueue.Remove(whole.targetPath);
 			if (isHolding)
 			{
 				KeepItem(outQueue, held, report);
@@ -1345,10 +1999,14 @@ namespace optionsapi
 			}
 
 			// Saved here, as Apply does not follow when nothing else waits. A queue that cannot
-			// be saved still loses the item in memory, so Apply does not write it twice; the
-			// file keeps it, and the next start finds the target holding it and drops it then.
+			// be saved still loses the item in memory, so Apply does not write it twice. The
+			// file keeps it as it was before the rewrite: whole for a file made from a copy or
+			// the declaration, which the next start finds holding its edits and drops then;
+			// reduced to its switch for a file made from the switch alone, saved so before the
+			// rewrite (RewriteTornCreation), so no settings edit the file left out comes back to
+			// be written into it.
 			PendingWrites rest;
-			if (!RewriteTornCreation(writer, queue, record, target.bytes, report, rest))
+			if (!RewriteTornCreation(writer, *this, record, target.bytes, report, rest))
 			{
 				return;
 			}
@@ -1405,7 +2063,7 @@ namespace optionsapi
 		{
 			for (PendingItem const& queued : queue.GetItems())
 			{
-				report.failedChanges += queued.edits.size();
+				report.failedChanges += CountItemChanges(queued);
 			}
 
 			remaining = queue;
@@ -1413,7 +2071,10 @@ namespace optionsapi
 		}
 		else
 		{
-			for (PendingItem const& queued : queue.GetItems())
+			// Gone through as it was when Apply began: a creation from the switch alone saves
+			// the queue first (CreateTarget), which replaces the one held
+			PendingWrites const applying = queue;
+			for (PendingItem const& queued : applying.GetItems())
 			{
 				// At the start an Enabled=true for a DLL the COM does not list waits for the
 				// close (6.3, after a crash); everything else is written now
@@ -1429,11 +2090,11 @@ namespace optionsapi
 					continue;
 				}
 
-				switch (WriteItem(writer, now, report))
+				switch (WriteItem(writer, *this, now, report))
 				{
 				case ItemResult::Written:
-					report.savedChanges += now.edits.size();
-					LogInfo("Saved %s queued for %s.", DescribeChangeCount(now.edits.size()).c_str(), now.targetPath.c_str());
+					report.savedChanges += CountItemChanges(now);
+					LogInfo("Saved %s queued for %s.", DescribeChangeCount(CountItemChanges(now)).c_str(), now.targetPath.c_str());
 					if (isHolding)
 					{
 						KeepHeld(remaining, held, report);
@@ -1458,7 +2119,7 @@ namespace optionsapi
 				// Kept whole, but for the edits refused for good, so the next try writes the
 				// same; the held edits ride along and still wait for the close
 				case ItemResult::Failed:
-					report.failedChanges += now.edits.size();
+					report.failedChanges += CountItemChanges(now);
 					now.edits.insert(now.edits.end(), held.edits.begin(), held.edits.end());
 					if (KeepItem(remaining, now, report) && isHolding)
 					{
@@ -1473,7 +2134,12 @@ namespace optionsapi
 		// Kept in memory even when it cannot be saved, so the window shows what truly waits.
 		// Pending.ini then still lists items already written or dropped, which the next start
 		// would write again over whatever the player chose since, so the store notes the file
-		// is behind, and the window's next Accept or the close saves it even unchanged.
+		// is behind. After the start's Apply, the window's next Accept or the close saves it
+		// even unchanged. After the close's own Apply nothing does, so the next start writes
+		// again what it still lists: an item written in place is found held and dropped, and a
+		// file made from the switch alone was preceded by a save with its item reduced to the
+		// switch (CreateTarget), so the settings edits it left out never come back to be
+		// written into it.
 		std::string reason;
 		if (!Replace(remaining, reason))
 		{
@@ -1525,9 +2191,13 @@ namespace optionsapi
 			return IsSwitchEditHeld(edit, facts);
 		}
 
-		// Any other key, until plan step 6 brings the rows' own rules: held only when the file
-		// holds the same value text, read through the edit's comment rule. A missing file holds
-		// nothing yet.
+		// Any other key by its text alone: held only when the file holds the same value text,
+		// read through the edit's comment rule. A row's own rules (a checkbox's 1 holding its
+		// true, a missing key holding WhenMissing) are SettingsFileState's (ModRegistry.h), which
+		// the window uses at Accept and which asks this only for keys no row names. The
+		// opening's pruning asks this for every key, so an edit a row would call held may stay
+		// queued, which writes at worst the same value in the row's spelling. A missing file
+		// holds nothing yet.
 		if (isTargetMissing)
 		{
 			return false;

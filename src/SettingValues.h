@@ -90,6 +90,19 @@ namespace optionsapi
 		std::string value;
 	};
 
+	/**
+	 * What a row finds in a loaded ini: the lookup of its own key, which says whether the row
+	 * may be written there (6.2 rules 5 and 6), its key and its WhenMissingKey as its mod reads
+	 * them, and the value the row shows for them (4.5).
+	 */
+	struct DocumentReading
+	{
+		IniKeyLookup lookup;
+		StoredKey key;
+		StoredKey whenMissingKey;
+		ValueReading reading;
+	};
+
 	/** Why a row cannot store a value, for a refusal on the row or a declaration's problem. */
 	enum class ValueRefusal : uint32_t
 	{
@@ -116,6 +129,14 @@ namespace optionsapi
 	 * by the row's own rules, and to WhenMissing when both are missing (2.3, 4.5).
 	 */
 	ValueReading ReadSettingValue(DeclaredSetting const& setting, StoredKey const& key, StoredKey const& whenMissingKey);
+
+	/**
+	 * Reads a row's value from a loaded ini as its mod reads it: its section and key, then its
+	 * WhenMissingKey in the same section, each compared under the row's MatchCase and cut by
+	 * its comment rule, then ReadSettingValue. A key a reader ignoring duplicates would read
+	 * counts as present even when the lookup's state makes the row read-only.
+	 */
+	DocumentReading ReadSettingFromDocument(DeclaredSetting const& setting, IniDocument const& document);
 
 	/**
 	 * Whether a row may store a value, as the window and a declaration's Default and

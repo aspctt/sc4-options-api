@@ -145,6 +145,7 @@
     <ClCompile Include="src\ModOptionsScript.cpp" />
     <ClCompile Include="src\ModOptionsSession.cpp" />
     <ClCompile Include="src\ModOptionsWindow.cpp" />
+    <ClCompile Include="src\ModRegistry.cpp" />
     <ClCompile Include="src\ModSwitches.cpp" />
     <ClCompile Include="src\OptionGroups.cpp" />
     <ClCompile Include="src\OptionSteps.cpp" />
@@ -164,6 +165,8 @@
     <ClCompile Include="src\ScreenOptions.cpp" />
     <ClCompile Include="src\SettingValues.cpp" />
     <ClCompile Include="src\Settings.cpp" />
+    <ClCompile Include="src\SettingsPage.cpp" />
+    <ClCompile Include="src\SettingsSave.cpp" />
     <ClCompile Include="src\SliderSteps.cpp" />
     <ClCompile Include="src\UIScripts.cpp" />
     <ClCompile Include="src\WindowsText.cpp" />
@@ -217,6 +220,7 @@
     <ClInclude Include="src\ModOptionsScript.h" />
     <ClInclude Include="src\ModOptionsSession.h" />
     <ClInclude Include="src\ModOptionsWindow.h" />
+    <ClInclude Include="src\ModRegistry.h" />
     <ClInclude Include="src\ModSwitches.h" />
     <ClInclude Include="src\OptionGroups.h" />
     <ClInclude Include="src\OptionSteps.h" />
@@ -233,8 +237,11 @@
     <ClInclude Include="src\RendererNotice.h" />
     <ClInclude Include="src\SC4Version.h" />
     <ClInclude Include="src\ScreenOptions.h" />
+    <ClInclude Include="src\SettingKinds.h" />
     <ClInclude Include="src\SettingValues.h" />
     <ClInclude Include="src\Settings.h" />
+    <ClInclude Include="src\SettingsPage.h" />
+    <ClInclude Include="src\SettingsSave.h" />
     <ClInclude Include="src\SliderSteps.h" />
     <ClInclude Include="src\UIScripts.h" />
     <ClInclude Include="src\WindowsText.h" />

@@ -20,6 +20,7 @@
 //// Dependencies
 
 #include "Declarations.h"
+#include "ModOptionsPage.h"
 #include "SettingValues.h"
 
 #include <span>

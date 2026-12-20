@@ -56,6 +56,24 @@ namespace optionsapi
 	 */
 	void LogOpen(LogLevel level);
 
+	/**
+	 * Changes the level of a log opened at this start, at once (docs/mod-options.md 6.4, the
+	 * Mod Options page's LogLevel): off stops every line and keeps the file open, so a level
+	 * that logs again later goes on in the same file. False, changing nothing, when the log
+	 * was not opened this session: opening it now would empty SC4OptionsAPI.log, or create it
+	 * in a Plugins folder while the game runs, so such a change waits for the next start.
+	 */
+	bool LogSetLevel(LogLevel level);
+
+	/** Whether the log was opened at this start, whatever its level is now. */
+	bool IsLogOpen(void);
+
+	/** The level the log lets through now: the one LogOpen was given, or LogSetLevel's since. */
+	LogLevel GetLogLevel(void);
+
+	/** A level's name as LogLevel in SC4OptionsAPI.ini spells it: "debug" to "off". */
+	char const* GetLogLevelName(LogLevel level);
+
 	/** Directory the DLL sits in, with a trailing separator. False when it does not fit. */
 	bool ModuleDirectory(char* outDirectory, size_t capacity);
 

@@ -117,12 +117,23 @@ namespace optionsapi
 	void RunModOptionsPageTests(TestRun& run);
 	void RunPluginNamesTests(TestRun& run);
 
+	// The settings on mod pages: the built-in entries in tests/BuiltInDeclarationsTests.cpp,
+	// a page built from a declaration and its files' bytes in tests/SettingsPageTests.cpp,
+	// and what Accept writes or queues for one file in tests/SettingsSaveTests.cpp
+	void RunBuiltInDeclarationsTests(TestRun& run);
+	void RunSettingsPageTests(TestRun& run);
+	void RunSettingsSaveTests(TestRun& run);
+
 	// The files on disk, run in a fresh folder under the temporary folder that each removes
 	// again: reading, writing in place with backups and the journal, and the plugin's own
 	// files, in tests/IniFilesTests.cpp; Pending.ini, applying the queue and torn-write
 	// recovery, in tests/QueueStoreTests.cpp
 	void RunIniFilesTests(TestRun& run);
 	void RunQueueStoreTests(TestRun& run);
+
+	// Which declaration a DLL uses, reading a page's files and the running values, in a
+	// fresh folder under the temporary folder as well, in tests/ModRegistryTests.cpp
+	void RunModRegistryTests(TestRun& run);
 
 	// The helper's reader against the plugin's, on made-up cases and on every *.ini in a
 	// folder (TestMain.cpp's --corpus), in tests/HelperParityTests.cpp

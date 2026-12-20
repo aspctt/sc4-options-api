@@ -39,9 +39,6 @@ namespace optionsapi
 
 	namespace
 	{
-		// What separates the names in a set of flags, until a declaration can choose another
-		constexpr char FLAG_SEPARATOR = ',';
-
 		// The most digits a number may have, the decimal places it is padded to included, so
 		// its scaled value cannot pass 64 bits
 		constexpr size_t MAXIMUM_DIGITS = 18;
@@ -109,20 +106,24 @@ namespace optionsapi
 			return text.substr(first, last - first + 1);
 		}
 
-		/** The names a set of flags holds, as written, empty items left out. */
-		std::vector<std::string> SplitFlags(std::string const& value)
+		/**
+		 * The names a set of flags holds, as its row's mod splits them: at the row's separator,
+		 * each trimmed, empty items left out (docs/mod-options.md 2.3). The views point into
+		 * the value, which the caller keeps alive while it uses them.
+		 */
+		std::vector<std::string_view> SplitFlagNames(std::string_view value, char separator)
 		{
-			std::vector<std::string> names;
+			std::vector<std::string_view> names;
 			size_t start = 0;
 			while (start <= value.size())
 			{
-				size_t end = value.find(FLAG_SEPARATOR, start);
-				if (end == std::string::npos)
+				size_t end = value.find(separator, start);
+				if (end == std::string_view::npos)
 				{
 					end = value.size();
 				}
 
-				std::string const name = Trim(value.substr(start, end - start));
+				std::string_view const name = TrimSpaces(value.substr(start, end - start));
 				if (!name.empty())
 				{
 					names.push_back(name);
@@ -132,26 +133,6 @@ namespace optionsapi
 			}
 
 			return names;
-		}
-
-		/** Whether every name of one list is in another, ignoring case. */
-		bool HoldsAll(std::vector<std::string> const& holder, std::vector<std::string> const& names)
-		{
-			for (std::string const& name : names)
-			{
-				bool isHeld = false;
-				for (std::string const& held : holder)
-				{
-					isHeld = isHeld || IsSameIgnoringCase(held, name);
-				}
-
-				if (!isHeld)
-				{
-					return false;
-				}
-			}
-
-			return true;
 		}
 
 		/** Where a mod stands, from whether it runs, what the next start does and what this start did. */
@@ -227,7 +208,17 @@ namespace optionsapi
 		std::vector<DisplayLine> lines;
 		for (size_t index = 0; index < page.settings.size(); ++index)
 		{
+			// A row this plugin cannot read in full has none of its kind's fields: a choice has
+			// no items and a number no range, so any control drawn for it would show a value
+			// that is not there. Its label alone stays, read-only, and its description says why
+			// (4.6).
 			PageSetting const& setting = page.settings[index];
+			if (setting.row.needsNewerPlugin)
+			{
+				lines.push_back({ LineKind::LabelOnly, index, 0, std::string() });
+				continue;
+			}
+
 			switch (setting.kind)
 			{
 			case SettingKind::Heading:
@@ -468,46 +459,23 @@ namespace optionsapi
 
 	bool IsSameValue(PageSetting const& setting, std::string const& first, std::string const& second)
 	{
-		switch (setting.kind)
-		{
-		case SettingKind::Number:
-		{
-			int64_t firstValue = 0;
-			int64_t secondValue = 0;
-			if (ParseScaledNumber(first, setting.decimals, firstValue) && ParseScaledNumber(second, setting.decimals, secondValue))
-			{
-				return firstValue == secondValue;
-			}
-
-			return IsSameIgnoringCase(first, second);
-		}
-
-		case SettingKind::Flags:
-		{
-			// The same names on both sides, in any order and case
-			std::vector<std::string> const firstNames = SplitFlags(first);
-			std::vector<std::string> const secondNames = SplitFlags(second);
-			return HoldsAll(firstNames, secondNames) && HoldsAll(secondNames, firstNames);
-		}
-
-		case SettingKind::Text:
-			return first == second;
-
-		default:
-			return IsSameIgnoringCase(first, second);
-		}
+		// The row's own rules, which Accept compares and the save checks by too, so the page
+		// never counts as a change what the save would not write (6.2 rule 8)
+		return IsSameSettingValue(setting.row, first, second);
 	}
 
 	bool IsCheckboxOn(PageSetting const& setting)
 	{
-		return IsSameIgnoringCase(setting.value, setting.onWord);
+		// The row's On word and its ReadOn words, under its match, so a file's 1 or on shows
+		// ticked as its mod reads it
+		return IsCheckboxValueOn(setting.row, setting.value);
 	}
 
 	bool HasFlag(PageSetting const& setting, std::string const& name)
 	{
-		for (std::string const& held : SplitFlags(setting.value))
+		for (std::string_view const held : SplitFlagNames(setting.value, setting.row.separator))
 		{
-			if (IsSameIgnoringCase(held, name))
+			if (IsSameName(held, name, setting.row.match))
 			{
 				return true;
 			}
@@ -520,12 +488,15 @@ namespace optionsapi
 	{
 		bool const wasHeld = HasFlag(setting, name);
 
-		// Every declared name the set keeps, in declaration order, so the written value does not
-		// depend on the order the boxes were ticked in
+		// Every name the row declares that the set keeps, in declaration order, so the written
+		// value does not depend on the order the boxes were ticked in. The row's own items,
+		// not the display's, which hold the same names for a set: names declared without a
+		// checkbox ("KickOut|") are among them and stay when the set holds them.
+		DeclaredSetting const& row = setting.row;
 		std::string value;
-		for (ChoiceItem const& item : setting.items)
+		for (ChoiceItem const& item : row.items)
 		{
-			bool const isHeld = IsSameIgnoringCase(item.value, name) ? !wasHeld : HasFlag(setting, item.value);
+			bool const isHeld = IsSameName(item.value, name, row.match) ? !wasHeld : HasFlag(setting, item.value);
 			if (!isHeld)
 			{
 				continue;
@@ -533,13 +504,14 @@ namespace optionsapi
 
 			if (!value.empty())
 			{
-				value.push_back(FLAG_SEPARATOR);
+				value.push_back(row.separator);
 			}
 
 			value.append(item.value);
 		}
 
-		return value;
+		// Spelled as the row writes it, which for declared names is the join above already
+		return SpellSettingValue(row, value);
 	}
 
 	ListMark ChooseListMark(ListMarkFacts const& facts)
@@ -727,7 +699,8 @@ namespace optionsapi
 	{
 		// What the checkbox does. Another copy of SC4 Options API has none, as switching it
 		// could switch this copy off too, and without a session no checkbox saves anything, so
-		// the page says why rather than promise a switch.
+		// the page says why rather than promise a switch. A mod with settings shows them below
+		// these notes, so the page does not say it knows none (7.3).
 		std::vector<HostNote> notes;
 		if (facts.isOptionsApiCopy)
 		{
@@ -735,11 +708,18 @@ namespace optionsapi
 		}
 		else if (facts.isSessionStarted)
 		{
-			notes.push_back({ NO_SETTINGS_NOTE, NoteSeverity::Plain });
+			if (!facts.hasSettings)
+			{
+				notes.push_back({ NO_SETTINGS_NOTE, NoteSeverity::Plain });
+			}
 		}
 		else
 		{
-			notes.push_back({ NO_SETTINGS_WITHOUT_SWITCH_NOTE, NoteSeverity::Plain });
+			if (!facts.hasSettings)
+			{
+				notes.push_back({ NO_SETTINGS_WITHOUT_SWITCH_NOTE, NoteSeverity::Plain });
+			}
+
 			notes.push_back({ NO_SESSION_NOTE, NoteSeverity::Error });
 		}
 
@@ -831,9 +811,18 @@ namespace optionsapi
 
 	std::string DescribeUnreadIni(std::string_view iniName, std::string_view reason)
 	{
-		// The reason ends in its Windows error in brackets, so it closes a sentence of its own
-		// rather than sit in another pair
-		return std::string(iniName) + " could not be read: " + EndSentence(reason) + " The mod cannot be switched here.";
+		// The words a settings page uses for the same file (SettingsPage.cpp), so a mod whose
+		// switch and settings share the file never reads two forms of one problem. The reason
+		// comes without brackets of its own, as DescribeReadFailureInsideBrackets words it, so
+		// none opens inside another; a reason Windows left empty leaves the brackets out, as
+		// empty ones would read as a mistake.
+		std::string const name(iniName);
+		if (reason.empty())
+		{
+			return name + " cannot be read, so the mod cannot be switched here.";
+		}
+
+		return name + " cannot be read (" + std::string(reason) + "), so the mod cannot be switched here.";
 	}
 
 	std::string DescribeWriteFailure(IniWriteReport const& report, std::string_view backupPath)

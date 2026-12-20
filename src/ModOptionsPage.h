@@ -21,6 +21,10 @@
 
 //// Dependencies
 
+#include "Declarations.h"
+#include "SettingKinds.h"
+#include "SettingValues.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -43,47 +47,28 @@ namespace optionsapi
 	//// Types
 
 	// The storage modules' types the sentences below are built from. Declared here rather than
-	// included, since Declarations.h and SettingValues.h include this header and would
-	// otherwise take in the file and queue modules' whole interfaces. Each enum is declared
-	// with the underlying type its own header gives it, which the compiler holds them to.
+	// included, so the pure page code does not take in the file and queue modules' whole
+	// interfaces. Each enum is declared with the underlying type its own header gives it,
+	// which the compiler holds them to.
 	struct IniWriteReport;
 	struct QueueReport;
 	enum class SwitchRefusal : uint32_t;
 	enum class CreationSource : uint32_t;
 
-	/** What a setting stores and how it is drawn. */
-	enum class SettingKind : uint32_t
+	/** What a row of a page is, besides one of the mod's own settings. */
+	enum class SettingRole : uint32_t
 	{
-		Heading,
-		Note,
-		Checkbox,
-		Choice,
-		Number,
-		Text,
-		Flags,
-	};
+		// A row of the mod's declaration, whose value lives in its ini
+		Declared,
 
-	/** How a choice is drawn: radio buttons for a few short options, else a dropdown. */
-	enum class ChoiceStyle : uint32_t
-	{
-		Automatic,
-		RadioButtons,
-		Dropdown,
-	};
+		// A host note SC4 Options API puts at the top of the page: kind Note, storing nothing
+		HostNote,
 
-	/** How a number is drawn: a slider with a field and arrows, or the field and arrows alone. */
-	enum class NumberStyle : uint32_t
-	{
-		Automatic,
-		Slider,
-		Field,
-	};
-
-	/** One option of a choice, one named value of a number, or one name of a set of flags. */
-	struct ChoiceItem
-	{
-		std::string value;
-		std::string label;
+		// The host checkbox "Create X.ini with the settings below" of a FileRequired page whose
+		// file is missing (docs/mod-options.md 6.3): ticked, Accept queues the file's creation
+		// even without other changes. Its value is its row's on or off word. Not named
+		// CreateFile, which windows.h defines as a macro for CreateFileA or CreateFileW.
+		CreateFileRow,
 	};
 
 	/** One setting of a page, and its value while the window is open. */
@@ -120,8 +105,67 @@ namespace optionsapi
 		std::string openedValue;
 		std::string value;
 
-		// Whether a change waits for the next start
+		// Whether a change waits for the next start: the row's Effect is NextStart, its mod does
+		// not run this session, or its file is written only when the game closes (2.4)
 		bool isNextStart = true;
+
+		// What the row is, and the declaration's row behind it, whose rules read, compare and
+		// spell its values (SettingValues.h). A copy, so a page needs nothing else kept alive.
+		// The display fields above are filled from it, except that items may end with one
+		// more, the "Other: <value>" entry for a choice value the row does not list (4.5),
+		// which the row's own items never hold. A host CreateFile row has a checkbox row made
+		// up for it.
+		SettingRole role = SettingRole::Declared;
+		DeclaredSetting row;
+
+		// The file the value lives in, by its full path, as the page's SettingsFileFacts name
+		// it; empty for headings, notes and host notes
+		std::string filePath;
+
+		// What the file held for the row's key when the window opened, before the queue's
+		// value was laid over it: whether the key was there, and its value after the row's
+		// comment rule. Accept compares the file with it to find a key someone else changed
+		// meanwhile, which it leaves as they wrote it (6.2 rule 9).
+		StoredKey openedFileKey;
+
+		// The value this session runs with (2.4): what the row showed when the game started,
+		// moved on after an Accept saved it as a Now row. Unknown for a mod added since the
+		// start, or a row its declaration did not have then.
+		bool hasRunningValue = false;
+		std::string runningValue;
+
+		// Why the row cannot be changed, as a whole sentence, or empty. A read-only row shows
+		// its value greyed and keeps it.
+		std::string readOnlyReason;
+
+		// Whether a Text row may only take plain ASCII, as its file does not hold UTF-8, or the
+		// file the close creates will not (6.2 rule 4), and the sentence CheckTypedText refuses
+		// other text with: "X.ini does not hold UTF-8 text, so only plain ASCII can be saved
+		// here.", or for a missing file how the close creates it, as the file is not there to
+		// hold anything. Empty in a row made by hand, which then gets the first sentence.
+		bool isAsciiOnly = false;
+		std::string asciiOnlyReason;
+
+		// Why the row is greyed by its EnabledBy condition with the values chosen now
+		// (SettingsPage.h, RefreshGreyedSettings), or empty. A greyed row keeps and saves its
+		// value (2.5).
+		std::string greyedReason;
+
+		// What the description says of the file's value when the row did not read it as
+		// expected (4.5): beyond the range, more precise, or not a value the mod reads
+		std::string valueNote;
+
+		// The description's effect line: "Takes effect at the next start.", the EffectNote,
+		// or "Takes effect at the next start: X.ini is written when the game closes."; empty
+		// for a Now row without a note
+		std::string effectText;
+
+		// The description's last line, where the value lives: "Saved in SC4AutoSave.ini,
+		// [AutoSave], IntervalInMinutes."
+		std::string placeText;
+
+		// Why the last Accept could not save the row ("Not saved: <reason>"), or empty
+		std::string failure;
 	};
 
 	/** A mod's page. */
@@ -276,6 +320,10 @@ namespace optionsapi
 		// Whether Mod Options started this session: without it no checkbox switches anything
 		bool isSessionStarted = true;
 
+		// Whether SC4 Options API knows settings for it, which its page shows below these
+		// notes; without, the page says the checkbox is all there is
+		bool hasSettings = false;
+
 		// Whether it is another copy of SC4 Options API, listed without a switch, since two
 		// copies would change the same settings
 		bool isOptionsApiCopy = false;
@@ -322,6 +370,11 @@ namespace optionsapi
 		Field,
 		NamedNumber,
 		Text,
+
+		// A row that needs a newer SC4 Options API, whatever its kind: its label alone, with
+		// no control, since its kind's fields were never read (4.6). Last, so a switch with a
+		// default draws it as a label with nothing after it.
+		LabelOnly,
 	};
 
 	/** One line of a page, shown in one pooled row. */
@@ -397,7 +450,10 @@ namespace optionsapi
 
 	//// Public API
 
-	/** The lines a page shows, top to bottom. Notes are wrapped by the wrapper given. */
+	/**
+	 * The lines a page shows, top to bottom. Notes are wrapped by the wrapper given. A row that
+	 * needs a newer SC4 Options API is one LabelOnly line, whatever its kind (4.6).
+	 */
 	std::vector<DisplayLine> BuildDisplayLines(ModPage const& page, NoteWrapper& wrapper);
 
 	/** Whether a choice is drawn as radio buttons, after its style and its number of options. */
@@ -432,19 +488,23 @@ namespace optionsapi
 	std::string FormatScaledNumber(int64_t value, uint32_t decimals);
 
 	/**
-	 * Whether two values of a setting mean the same, as the setting's mod reads them: words
-	 * without case, numbers by value and flags as sets, so a spelling the window did not
-	 * change never counts as a change.
+	 * Whether two values of a setting mean the same, as the setting's mod reads them, by its
+	 * row's rules (IsSameSettingValue): words without case unless MatchCase, numbers by value
+	 * and flags as sets, so a spelling the window did not change never counts as a change.
 	 */
 	bool IsSameValue(PageSetting const& setting, std::string const& first, std::string const& second);
 
-	/** Whether a checkbox's value reads as on. */
+	/** Whether a checkbox's value reads as on, by its row's words (IsCheckboxValueOn). */
 	bool IsCheckboxOn(PageSetting const& setting);
 
-	/** Whether a set of flags holds a name. Names compare without case. */
+	/** Whether a set of flags holds a name, compared as the row compares names. */
 	bool HasFlag(PageSetting const& setting, std::string const& name);
 
-	/** The setting's value with one flag added or removed, the names in declaration order. */
+	/**
+	 * The setting's value with one flag added or removed, spelled as the row writes it: the
+	 * names in declaration order, joined by its separator. Names the file holds without a
+	 * checkbox ("KickOut|") stay.
+	 */
 	std::string ToggleFlag(PageSetting const& setting, std::string const& name);
 
 	/**
@@ -455,8 +515,9 @@ namespace optionsapi
 	ListMark ChooseListMark(ListMarkFacts const& facts);
 
 	/**
-	 * Whether a page has a setting that stores a value, which Default Settings can put back;
-	 * headings and notes store none.
+	 * Whether a page has a setting that stores a value; headings and notes store none. The
+	 * window no longer greys Default Settings by this alone: its own check also needs a row
+	 * that takes a change (IsSettingEditable), which a read-only page lacks.
 	 */
 	bool HasStoringSettings(ModPage const& page);
 
@@ -493,7 +554,12 @@ namespace optionsapi
 	/** Why a read-only loader ini cannot be switched, and what to change (6.2 rule 1). */
 	std::string DescribeReadOnlyIni(std::string_view iniName);
 
-	/** Why a loader ini that could not be read cannot be switched, with the read's reason in words. */
+	/**
+	 * Why a loader ini that could not be read cannot be switched, in the words a settings page
+	 * uses for the same file: "Foo.ini cannot be read (the file is in use, error 32), so the
+	 * mod cannot be switched here." The reason is DescribeReadFailureInsideBrackets' words,
+	 * which hold no brackets of their own; without one the brackets are left out.
+	 */
 	std::string DescribeUnreadIni(std::string_view iniName, std::string_view reason);
 
 	/**

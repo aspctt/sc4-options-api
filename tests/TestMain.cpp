@@ -265,6 +265,7 @@ int main(int argumentCount, char** arguments)
 	RunModule(run, "IniDocument", optionsapi::RunIniDocumentTests);
 	RunModule(run, "SettingValues", optionsapi::RunSettingValuesTests);
 	RunModule(run, "Declarations", optionsapi::RunDeclarationsTests);
+	RunModule(run, "BuiltInDeclarations", optionsapi::RunBuiltInDeclarationsTests);
 	RunModule(run, "PendingWrites", optionsapi::RunPendingWritesTests);
 	RunModule(run, "FileHash", optionsapi::RunFileHashTests);
 	RunModule(run, "WriteJournal", optionsapi::RunWriteJournalTests);
@@ -272,6 +273,9 @@ int main(int argumentCount, char** arguments)
 	RunModule(run, "ModSwitches", optionsapi::RunModSwitchesTests);
 	RunModule(run, "QueueStore", optionsapi::RunQueueStoreTests);
 	RunModule(run, "ModOptionsPage", optionsapi::RunModOptionsPageTests);
+	RunModule(run, "SettingsPage", optionsapi::RunSettingsPageTests);
+	RunModule(run, "SettingsSave", optionsapi::RunSettingsSaveTests);
+	RunModule(run, "ModRegistry", optionsapi::RunModRegistryTests);
 	RunModule(run, "PluginNames", optionsapi::RunPluginNamesTests);
 	RunModule(run, "HelperParity", optionsapi::RunHelperParityTests);
 	RunModule(run, "HelperSwitch", optionsapi::RunHelperSwitchTests);

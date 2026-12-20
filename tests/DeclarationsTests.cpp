@@ -19,6 +19,7 @@
 
 //// Dependencies
 
+#include "BuiltInDeclarations.h"
 #include "Declarations.h"
 #include "SettingValues.h"
 #include "TestHarness.h"
@@ -32,7 +33,9 @@
  * The declaration format (docs/mod-options.md 4.2 to 4.6): every rule that stops a whole
  * declaration, leaves one row out, cuts a text or is ignored, each checked by the line and
  * field its problem names, not only by its weight. Then the entries of 4.7 and 6.4 as real
- * declarations, each read row by row against the tables there.
+ * declarations, each read row by row against the tables there. The entries are the ones the
+ * plugin carries, found through src/BuiltInDeclarations.h as the registry finds them, so a
+ * change to one is checked here and in tests/BuiltInDeclarationsTests.cpp alike.
  *
  * Problems are compared as one text per weight, "line 7, Default; line 9" in the order they
  * were found, so a failed check shows every problem of that weight at once.
@@ -221,631 +224,6 @@ namespace optionsapi
 		constexpr std::string_view UPPER_HASH = "AA77ED355C54F92EBF6B84170EA93BC2249A72F4BE48E3F635806FB8E54BF693";
 		constexpr std::string_view LOWER_HASH = "aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693";
 		constexpr std::string_view OTHER_HASH = "0000000000000000000000000000000000000000000000000000000000000001";
-
-		/*
-		 * The built-in entries of docs/mod-options.md 4.7 and 6.4, as plan step 6 will carry
-		 * them in src/BuiltInDeclarations.cpp. Each uses only key names, ranges and spellings
-		 * read in its mod's source, no code.
-		 */
-
-		// SC4AutoSave 1.2 (4.7), with the two rows the example leaves as a comment written out
-		constexpr std::string_view AUTO_SAVE_DECLARATION =
-			"; SC4 Options API's built-in entry for SC4AutoSave 1.2 (keys read in Settings.cpp, Load)\n"
-			"[OptionsAPI]\n"
-			"Format=1\n"
-			"Name=SC4AutoSave\n"
-			"Dll=SC4AutoSave.dll\n"
-			"MinimumVersion=1.2\n"
-			"MaximumVersion=1.2\n"
-			"File=SC4AutoSave.ini\n"
-			"Section=AutoSave\n"
-			"MatchCase=yes\n"
-			"Required=yes\n"
-			"FileRequired=yes\n"
-			"Description=Saves the city you are playing every few minutes. It reads these settings at start.\n"
-			"\n"
-			"[IntervalInMinutes]\n"
-			"Kind=Number\n"
-			"Label=Save every\n"
-			"Unit=minutes\n"
-			"Minimum=1\n"
-			"Maximum=120\n"
-			"Default=15\n"
-			"Style=Slider\n"
-			"\n"
-			"[FastSave]\n"
-			"Kind=Checkbox\n"
-			"Label=Fast save\n"
-			"ReadOn=1\n"
-			"ReadOff=0\n"
-			"Default=true\n"
-			"Description=Saves without updating the region view's picture of the city, which is quicker.\n"
-			"\n"
-			"[IgnoreTimePaused]\n"
-			"Kind=Checkbox\n"
-			"Label=Leave out paused time\n"
-			"ReadOn=1\n"
-			"ReadOff=0\n"
-			"Default=true\n"
-			"\n"
-			"[LogSaveEvents]\n"
-			"Kind=Checkbox\n"
-			"Label=Log save events\n"
-			"ReadOn=1\n"
-			"ReadOff=0\n"
-			"Default=true\n"
-			"Hidden=yes\n";
-
-		// Department of Efficiency 1.0.3 (6.4): every setting its own window offered, 35
-		// rows in three sections. [AutoFinance] and [UtilityResearch] compare with case
-		// and keep comments in the value; [LotDemolition] lower-cases and cuts at ';'
-		// and '#'.
-		constexpr std::string_view DEPARTMENT_DECLARATION =
-			"; SC4 Options API's built-in entry for Department of Efficiency 1.0.3 (keys, ranges and\n"
-			"; spellings read in CivicPolicy.h, UtilityConfig.h and LotWatch.h). It has no version\n"
-			"; resource, so the builds it was read against are listed by hash.\n"
-			"[OptionsAPI]\n"
-			"Format=1\n"
-			"Name=Department of Efficiency\n"
-			"Dll=DepartmentEfficiency.dll\n"
-			"DllSha256=aa77ed355c54f92ebf6b84170ea93bc2249a72f4be48e3f635806fb8e54bf693\n"
-			"File=DepartmentEfficiency.ini\n"
-			"FileRequired=yes\n"
-			"CreateFile=PacnewOnly\n"
-			"Effect=Now\n"
-			"MatchCase=yes\n"
-			"Description=Runs education and health funding, power, water and sanitation, and lot demolition for you.\n"
-			"\n"
-			"[About]\n"
-			"Kind=Note\n"
-			"Label=Department of Efficiency's own options window no longer opens from Play Options, which SC4 Options API replaced in 0.2.0, so its settings are here. Repealing its ordinance still switches the whole Department off.\n"
-			"\n"
-			"[AutomaticNeeds]\n"
-			"Kind=Note\n"
-			"Label=Automatic power, water and sanitation need Watch power, water and sanitation, Mode On and Allow automatic management, which its own Department active switch set together.\n"
-			"\n"
-			"[EducationHeading]\n"
-			"Kind=Heading\n"
-			"Label=Education and health\n"
-			"\n"
-			"[FinanceMode]\n"
-			"Kind=Choice\n"
-			"Label=Mode\n"
-			"Section=AutoFinance\n"
-			"Key=Mode\n"
-			"EffectNote=Department of Efficiency reads this at the start of the next game month, and when a city loads.\n"
-			"Style=RadioButtons\n"
-			"Choice=Off\n"
-			"Choice=Shadow|Log only\n"
-			"Choice=Auto|On\n"
-			"Default=Auto\n"
-			"WhenMissing=Off\n"
-			"\n"
-			"[Education]\n"
-			"Kind=Checkbox\n"
-			"Label=Manage education\n"
-			"Section=AutoFinance\n"
-			"EffectNote=Department of Efficiency reads this at the start of the next game month, and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=FinanceMode:Shadow,Auto\n"
-			"\n"
-			"[Health]\n"
-			"Kind=Checkbox\n"
-			"Label=Manage health\n"
-			"Section=AutoFinance\n"
-			"EffectNote=Department of Efficiency reads this at the start of the next game month, and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=FinanceMode:Shadow,Auto\n"
-			"\n"
-			"[EducationReserve]\n"
-			"Kind=Number\n"
-			"Label=Education reserve\n"
-			"Section=AutoFinance\n"
-			"Key=EducationReservePercent\n"
-			"EffectNote=Department of Efficiency reads this at the start of the next game month, and when a city loads.\n"
-			"Unit=%\n"
-			"Minimum=0\n"
-			"Maximum=50\n"
-			"Default=5\n"
-			"WhenMissingKey=ReservePercent\n"
-			"EnabledBy=Education\n"
-			"Indent=1\n"
-			"\n"
-			"[HealthReserve]\n"
-			"Kind=Number\n"
-			"Label=Health reserve\n"
-			"Section=AutoFinance\n"
-			"Key=HealthReservePercent\n"
-			"EffectNote=Department of Efficiency reads this at the start of the next game month, and when a city loads.\n"
-			"Unit=%\n"
-			"Minimum=0\n"
-			"Maximum=50\n"
-			"Default=5\n"
-			"WhenMissingKey=ReservePercent\n"
-			"EnabledBy=Health\n"
-			"Indent=1\n"
-			"\n"
-			"[UtilityHeading]\n"
-			"Kind=Heading\n"
-			"Label=Power, water and sanitation\n"
-			"\n"
-			"[UtilityWatch]\n"
-			"Kind=Checkbox\n"
-			"Label=Watch power, water and sanitation\n"
-			"Section=UtilityResearch\n"
-			"Key=Enabled\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"\n"
-			"[UtilityMode]\n"
-			"Kind=Choice\n"
-			"Label=Mode\n"
-			"Section=UtilityResearch\n"
-			"Key=Mode\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Style=RadioButtons\n"
-			"Choice=Off\n"
-			"Choice=Shadow|Log only\n"
-			"Choice=Auto|On\n"
-			"Default=Auto\n"
-			"WhenMissing=Off\n"
-			"EnabledBy=UtilityWatch\n"
-			"\n"
-			"[UnifiedAuto]\n"
-			"Kind=Checkbox\n"
-			"Label=Allow automatic management\n"
-			"Section=UtilityResearch\n"
-			"Key=EnableUnifiedAuto\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"WhenMissing=false\n"
-			"EnabledBy=UtilityMode:Auto\n"
-			"\n"
-			"[PlanPower]\n"
-			"Kind=Checkbox\n"
-			"Label=Plan power\n"
-			"Section=UtilityResearch\n"
-			"Key=Power\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=UtilityMode:Shadow,Auto\n"
-			"\n"
-			"[PlanWater]\n"
-			"Kind=Checkbox\n"
-			"Label=Plan water\n"
-			"Section=UtilityResearch\n"
-			"Key=Water\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=UtilityMode:Shadow,Auto\n"
-			"\n"
-			"[AutoPower]\n"
-			"Kind=Checkbox\n"
-			"Label=Manage power\n"
-			"Section=UtilityResearch\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"WhenMissing=false\n"
-			"EnabledBy=UtilityMode:Shadow,Auto\n"
-			"\n"
-			"[PowerReserve]\n"
-			"Kind=Number\n"
-			"Label=Power reserve\n"
-			"Section=UtilityResearch\n"
-			"Key=PowerReservePercent\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Unit=%\n"
-			"Minimum=10\n"
-			"Maximum=50\n"
-			"Default=20\n"
-			"EnabledBy=AutoPower\n"
-			"BlockedByKey=PowerReserve\n"
-			"Indent=1\n"
-			"\n"
-			"[PowerAging]\n"
-			"Kind=Checkbox\n"
-			"Label=Allow for ageing plants\n"
-			"Section=UtilityResearch\n"
-			"Key=ConsiderPowerAging\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=false\n"
-			"EnabledBy=AutoPower\n"
-			"Indent=1\n"
-			"\n"
-			"[AutoWater]\n"
-			"Kind=Checkbox\n"
-			"Label=Manage water\n"
-			"Section=UtilityResearch\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"WhenMissing=false\n"
-			"EnabledBy=UtilityMode:Shadow,Auto\n"
-			"\n"
-			"[WaterReserve]\n"
-			"Kind=Number\n"
-			"Label=Water reserve\n"
-			"Section=UtilityResearch\n"
-			"Key=WaterReservePercent\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Unit=%\n"
-			"Minimum=10\n"
-			"Maximum=50\n"
-			"Default=10\n"
-			"EnabledBy=AutoWater\n"
-			"BlockedByKey=WaterReserve\n"
-			"Indent=1\n"
-			"\n"
-			"[WaterPipes]\n"
-			"Kind=Checkbox\n"
-			"Label=Protect water pipes\n"
-			"Section=UtilityResearch\n"
-			"Key=ProtectWaterPipes\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=AutoWater\n"
-			"Indent=1\n"
-			"\n"
-			"[AutoGarbage]\n"
-			"Kind=Checkbox\n"
-			"Label=Manage sanitation\n"
-			"Section=UtilityResearch\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"WhenMissing=false\n"
-			"EnabledBy=UtilityMode:Shadow,Auto\n"
-			"\n"
-			"[GarbageReserve]\n"
-			"Kind=Number\n"
-			"Label=Sanitation reserve\n"
-			"Section=UtilityResearch\n"
-			"Key=GarbageReservePercent\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Unit=%\n"
-			"Minimum=2\n"
-			"Maximum=20\n"
-			"Default=2\n"
-			"EnabledBy=AutoGarbage\n"
-			"BlockedByKey=GarbageReserve\n"
-			"Indent=1\n"
-			"\n"
-			"[LandfillAdvice]\n"
-			"Kind=Checkbox\n"
-			"Label=Tell me when a landfill change saves money\n"
-			"Section=UtilityResearch\n"
-			"Key=WarnLandfillSizeSavings\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=false\n"
-			"EnabledBy=AutoGarbage\n"
-			"Indent=1\n"
-			"\n"
-			"[LandfillThreshold]\n"
-			"Kind=Number\n"
-			"Label=Smallest saving to tell\n"
-			"Section=UtilityResearch\n"
-			"Key=LandfillSavingsAlertThreshold\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Unit=%\n"
-			"Minimum=20\n"
-			"Maximum=50\n"
-			"Default=25\n"
-			"EnabledBy=LandfillAdvice\n"
-			"Indent=2\n"
-			"\n"
-			"[AutoDeals]\n"
-			"Kind=Checkbox\n"
-			"Label=Manage neighbour deals\n"
-			"Section=UtilityResearch\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"WhenMissing=false\n"
-			"EnabledBy=UtilityMode:Shadow,Auto\n"
-			"\n"
-			"[Arbitrage]\n"
-			"Kind=Checkbox\n"
-			"Label=Allow buying to sell on\n"
-			"Section=UtilityResearch\n"
-			"Key=AllowUtilityArbitrage\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=false\n"
-			"EnabledBy=AutoDeals\n"
-			"Indent=1\n"
-			"\n"
-			"[TradePower]\n"
-			"Kind=Checkbox\n"
-			"Label=Trade power\n"
-			"Section=UtilityResearch\n"
-			"Key=AutoTradePower\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=AutoDeals\n"
-			"Indent=1\n"
-			"\n"
-			"[TradeWater]\n"
-			"Kind=Checkbox\n"
-			"Label=Trade water\n"
-			"Section=UtilityResearch\n"
-			"Key=AutoTradeWater\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=AutoDeals\n"
-			"Indent=1\n"
-			"\n"
-			"[TradeGarbage]\n"
-			"Kind=Checkbox\n"
-			"Label=Trade garbage\n"
-			"Section=UtilityResearch\n"
-			"Key=AutoTradeGarbage\n"
-			"EffectNote=Department of Efficiency reads this on the next game day (the next month while Watch power, water and sanitation is off), and when a city loads.\n"
-			"Default=true\n"
-			"EnabledBy=AutoDeals\n"
-			"Indent=1\n"
-			"\n"
-			"[DemolitionHeading]\n"
-			"Kind=Heading\n"
-			"Label=Lot demolition\n"
-			"\n"
-			"[DemolitionMode]\n"
-			"Kind=Choice\n"
-			"Label=Mode\n"
-			"Section=LotDemolition\n"
-			"Key=Mode\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Style=RadioButtons\n"
-			"Choice=Off\n"
-			"Choice=Shadow|Log only\n"
-			"Choice=Auto|On\n"
-			"Default=Off\n"
-			"\n"
-			"[DemolishDestroyed]\n"
-			"Kind=Checkbox\n"
-			"Label=Demolish destroyed buildings\n"
-			"Section=LotDemolition\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Default=false\n"
-			"WhenMissing=true\n"
-			"EnabledBy=DemolitionMode:Shadow,Auto\n"
-			"\n"
-			"[DestroyedDays]\n"
-			"Kind=Number\n"
-			"Label=After\n"
-			"Section=LotDemolition\n"
-			"Key=DestroyedAfterDays\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Style=Field\n"
-			"Unit=days\n"
-			"Minimum=1\n"
-			"Maximum=3650\n"
-			"Default=30\n"
-			"EnabledBy=DemolishDestroyed\n"
-			"Indent=1\n"
-			"\n"
-			"[Ruins]\n"
-			"Kind=Checkbox\n"
-			"Label=Include municipal and historic ruins\n"
-			"Section=LotDemolition\n"
-			"Key=DemolishMunicipalAndHistoricRuins\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Default=false\n"
-			"EnabledBy=DemolishDestroyed\n"
-			"Indent=1\n"
-			"\n"
-			"[DemolishAbandoned]\n"
-			"Kind=Checkbox\n"
-			"Label=Demolish abandoned buildings\n"
-			"Section=LotDemolition\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Default=false\n"
-			"WhenMissing=true\n"
-			"EnabledBy=DemolitionMode:Shadow,Auto\n"
-			"\n"
-			"[AbandonedDays]\n"
-			"Kind=Number\n"
-			"Label=After\n"
-			"Section=LotDemolition\n"
-			"Key=AbandonedAfterDays\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Style=Field\n"
-			"Unit=days\n"
-			"Minimum=1\n"
-			"Maximum=7300\n"
-			"Default=365\n"
-			"EnabledBy=DemolishAbandoned\n"
-			"Indent=1\n"
-			"\n"
-			"[AbandonedZones]\n"
-			"Kind=Flags\n"
-			"Label=Zones\n"
-			"Section=LotDemolition\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Flag=Residential\n"
-			"Flag=Commercial\n"
-			"Flag=Industrial\n"
-			"Flag=Agriculture|Farm fields\n"
-			"Default=Residential,Commercial,Industrial\n"
-			"EnabledBy=DemolishAbandoned\n"
-			"Indent=1\n"
-			"\n"
-			"[AbandonedReasons]\n"
-			"Kind=Flags\n"
-			"Label=Abandoned because of\n"
-			"Section=LotDemolition\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Flag=LowDesirability|Low desirability\n"
-			"Flag=CommuteTime|Long commutes\n"
-			"Flag=LowDemand|Low demand\n"
-			"Flag=NoPower|No power\n"
-			"Flag=NoWater|No water\n"
-			"Flag=Unknown|\n"
-			"Flag=KickOut|\n"
-			"Default=LowDesirability,CommuteTime,LowDemand\n"
-			"EnabledBy=DemolishAbandoned\n"
-			"Indent=1\n"
-			"\n"
-			"[BudgetLimit]\n"
-			"Kind=Checkbox\n"
-			"Label=Limit the monthly demolition budget\n"
-			"Section=LotDemolition\n"
-			"Key=LimitMonthlyBudget\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Default=false\n"
-			"\n"
-			"[Budget]\n"
-			"Kind=Number\n"
-			"Label=Budget\n"
-			"Section=LotDemolition\n"
-			"Key=MonthlyBudget\n"
-			"MatchCase=no\n"
-			"CommentsAfterValues=Keep\n"
-			"EffectNote=Department of Efficiency reads this within ten game days, and when a city loads.\n"
-			"Style=Field\n"
-			"Unit=\xC2\xA7 a month\n"
-			"Minimum=0\n"
-			"Maximum=2000000000\n"
-			"Step=1000\n"
-			"Default=1000\n"
-			"EnabledBy=BudgetLimit\n"
-			"Indent=1\n";
-
-		// SCD3D11 0.5 (6.4): the file named after the DLL, its own lower-casing reader
-		// that cuts at ';' and '#', and a launch switch of each key's name, which wins
-		// over the file
-		constexpr std::string_view SCD3D11_DECLARATION =
-			"; SC4 Options API's built-in entry for SCD3D11 0.5 (keys read in Settings.cpp, through\n"
-			"; IniReader and its own lower-casing, which cuts at ';' and '#')\n"
-			"[OptionsAPI]\n"
-			"Format=1\n"
-			"Name=SCD3D11\n"
-			"Dll=SCD3D11.dll\n"
-			"MinimumVersion=0.5\n"
-			"MaximumVersion=0.5\n"
-			"Section=SCD3D11\n"
-			"CommentsAfterValues=Keep\n"
-			"Description=Draws the game with DirectX 11. It reads these settings at start, and a launch switch of the same name wins over each.\n"
-			"\n"
-			"[Renderer]\n"
-			"Kind=Note\n"
-			"Label=These apply when DirectX 11 (SCD3D11) draws. Graphic Options chooses the renderer.\n"
-			"\n"
-			"[LiveShadows]\n"
-			"Kind=Checkbox\n"
-			"Label=Live shadows\n"
-			"On=on\n"
-			"Off=off\n"
-			"ReadOn=true,enabled,1\n"
-			"ReadOff=false,disabled,0\n"
-			"Default=off\n"
-			"LaunchSwitch=LiveShadows\n"
-			"\n"
-			"[VSync]\n"
-			"Kind=Checkbox\n"
-			"Label=Wait for the screen's refresh (VSync)\n"
-			"On=on\n"
-			"Off=off\n"
-			"ReadOn=true,enabled,1\n"
-			"ReadOff=false,disabled,0\n"
-			"Default=on\n"
-			"LaunchSwitch=VSync\n"
-			"\n"
-			"[MaxFPS]\n"
-			"Kind=Number\n"
-			"Label=Frame rate limit\n"
-			"Style=Field\n"
-			"Minimum=10\n"
-			"Maximum=1000\n"
-			"Choice=screen|Twice the display's refresh rate (VSync off only)\n"
-			"Choice=off|No limit\n"
-			"Default=screen\n"
-			"LaunchSwitch=MaxFPS\n";
-
-		// SC4RenderServices 0.9 (6.4): read through mINI, the file's name hard-coded
-		constexpr std::string_view RENDER_SERVICES_DECLARATION =
-			"; SC4 Options API's built-in entry for SC4RenderServices 0.9 (keys read in\n"
-			"; RenderServicesDirector.cpp, OnStart, through mINI)\n"
-			"[OptionsAPI]\n"
-			"Format=1\n"
-			"Name=SC4RenderServices\n"
-			"Dll=SC4RenderServices.dll\n"
-			"MinimumVersion=0.9\n"
-			"MaximumVersion=0.9\n"
-			"File=SC4RenderServices.ini\n"
-			"Section=SC4RenderServices\n"
-			"NeededBy=Plop and Paint, Terrain Extensions and Zoning Extensions use its services.\n"
-			"Description=Draws panels for other mods. It reads these settings at start.\n"
-			"\n"
-			"[UIScale]\n"
-			"Kind=Number\n"
-			"Label=Panel scale\n"
-			"Style=Slider\n"
-			"Minimum=0.50\n"
-			"Maximum=3.00\n"
-			"Step=0.05\n"
-			"Default=1.00\n"
-			"\n"
-			"[FontSize]\n"
-			"Kind=Number\n"
-			"Label=Font size\n"
-			"Unit=px\n"
-			"Style=Slider\n"
-			"Minimum=8.0\n"
-			"Maximum=32.0\n"
-			"Step=0.5\n"
-			"Default=13.0\n"
-			"\n"
-			"[Theme]\n"
-			"Kind=Choice\n"
-			"Label=Theme\n"
-			"Style=Dropdown\n"
-			"Choice=dark|Dark\n"
-			"Choice=light|Light\n"
-			"Choice=classic|Classic\n"
-			"Default=dark\n";
-
-		// SC4 Options API's own entry (6.4), first in the list. Settings.cpp reads
-		// LogLevel with GetPrivateProfileString, in any case and with a comment kept in
-		// the value. The page turns Effect=Now into NextStart when the log was off at
-		// start, as opening it then needs a new start.
-		constexpr std::string_view OPTIONS_API_DECLARATION =
-			"; SC4 Options API's own entry (Settings.cpp reads [Logging] LogLevel)\n"
-			"[OptionsAPI]\n"
-			"Format=1\n"
-			"Name=SC4 Options API\n"
-			"Dll=SC4OptionsAPI.dll\n"
-			"File=SC4OptionsAPI.ini\n"
-			"Section=Logging\n"
-			"Effect=Now\n"
-			"\n"
-			"[LoggingHeading]\n"
-			"Kind=Heading\n"
-			"Label=Logging\n"
-			"\n"
-			"[LogLevel]\n"
-			"Kind=Choice\n"
-			"Label=Log detail\n"
-			"Style=Dropdown\n"
-			"Choice=debug|Everything (for bug reports)\n"
-			"Choice=info|Normal\n"
-			"Choice=warn|Warnings\n"
-			"Choice=error|Errors\n"
-			"Choice=off|Off\n"
-			"Default=info\n";
 
 		// Every way a declaration as a whole is not used (4.6). The DLL is Test.dll.
 		constexpr NotUsedCase NOT_USED_CASES[] = {
@@ -1597,6 +975,18 @@ namespace optionsapi
 			CHECK_EQUAL(run, ListProblems(parsed.problems, ProblemWeight::NotUsed), "");
 			CHECK_EQUAL(run, parsed.declaration.settings.size(), keptCount);
 			CHECK(run, !parsed.declaration.settings.empty() && parsed.declaration.settings.back().id == "After");
+		}
+
+		/**
+		 * The plugin's built-in entry for a DLL under its own name, found as the registry
+		 * finds it. Empty when there is none, which ParseEntry then reports as not used, so a
+		 * lost entry fails every check of it rather than none.
+		 */
+		std::string_view FindEntryText(TestRun& run, std::string_view dllFileName)
+		{
+			std::string_view text;
+			CHECK(run, FindBuiltInDeclaration(dllFileName, "", text));
+			return text;
 		}
 
 		/** Checks one real entry: used, with no problem at all, built in or beside its DLL. */
@@ -2740,7 +2130,7 @@ namespace optionsapi
 		void TestAutoSaveEntry(TestRun& run)
 		{
 			run.BeginCase("Entry: SC4AutoSave");
-			Parsed const parsed = ParseEntry(run, AUTO_SAVE_DECLARATION, "SC4AutoSave.dll");
+			Parsed const parsed = ParseEntry(run, FindEntryText(run, "SC4AutoSave.dll"), "SC4AutoSave.dll");
 			Declaration const& declaration = parsed.declaration;
 			CHECK_EQUAL(run, declaration.name, "SC4AutoSave");
 			CHECK_EQUAL(run, declaration.dll, "SC4AutoSave.dll");
@@ -2816,7 +2206,7 @@ namespace optionsapi
 		void TestDepartmentEntry(TestRun& run)
 		{
 			run.BeginCase("Entry: Department of Efficiency");
-			Parsed const parsed = ParseEntry(run, DEPARTMENT_DECLARATION, "DepartmentEfficiency.dll");
+			Parsed const parsed = ParseEntry(run, FindEntryText(run, "DepartmentEfficiency.dll"), "DepartmentEfficiency.dll");
 			Declaration const& declaration = parsed.declaration;
 			CHECK_EQUAL(run, declaration.name, "Department of Efficiency");
 			CHECK_EQUAL(run, declaration.dll, "DepartmentEfficiency.dll");
@@ -2902,6 +2292,20 @@ namespace optionsapi
 			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Allow automatic management");
 			row = FindSetting(declaration, "AbandonedReasons");
 			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Abandoned because of");
+
+			// The rows DoE's window labelled keep its words (6.4). Its two reserves were both
+			// "Safety margin", each under its family, so here they say which family; its two
+			// "Wait" rows count days where its window counted months.
+			row = FindSetting(declaration, "EducationReserve");
+			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Safety margin (education)");
+			row = FindSetting(declaration, "HealthReserve");
+			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Safety margin (health)");
+			row = FindSetting(declaration, "PowerAging");
+			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label, "Consider power plant aging");
+			row = FindSetting(declaration, "DestroyedDays");
+			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label + " (" + row->unit + ")", "Wait (days)");
+			row = FindSetting(declaration, "AbandonedDays");
+			CHECK_EQUAL(run, row == nullptr ? std::string() : row->label + " (" + row->unit + ")", "Wait (days)");
 			row = FindSetting(declaration, "LandfillThreshold");
 			CHECK_EQUAL(run, row == nullptr ? 0u : row->indent, 2u);
 			row = FindSetting(declaration, "About");
@@ -2939,7 +2343,8 @@ namespace optionsapi
 		void TestScd3d11Entry(TestRun& run)
 		{
 			run.BeginCase("Entry: SCD3D11");
-			Parsed const parsed = ParseEntry(run, SCD3D11_DECLARATION, "SCD3D11.dll");
+			std::string_view const text = FindEntryText(run, "SCD3D11.dll");
+			Parsed const parsed = ParseEntry(run, text, "SCD3D11.dll");
 			Declaration const& declaration = parsed.declaration;
 			CHECK_EQUAL(run, declaration.name, "SCD3D11");
 			CHECK_EQUAL(run, JoinIds(declaration), "Renderer,LiveShadows,VSync,MaxFPS");
@@ -2954,7 +2359,7 @@ namespace optionsapi
 			for (bool const isBuiltIn : { true, false })
 			{
 				renamed.isBuiltIn = isBuiltIn;
-				Parsed const renamedParsed = Parse(SCD3D11_DECLARATION, renamed);
+				Parsed const renamedParsed = Parse(text, renamed);
 				CHECK(run, renamedParsed.isUsed);
 				CHECK_EQUAL(run, DescribeProblems(renamedParsed.problems), "");
 				CHECK_EQUAL(run, renamedParsed.declaration.name, "SCD3D11");
@@ -3027,7 +2432,7 @@ namespace optionsapi
 		void TestRenderServicesEntry(TestRun& run)
 		{
 			run.BeginCase("Entry: SC4RenderServices");
-			Parsed const parsed = ParseEntry(run, RENDER_SERVICES_DECLARATION, "SC4RenderServices.dll");
+			Parsed const parsed = ParseEntry(run, FindEntryText(run, "SC4RenderServices.dll"), "SC4RenderServices.dll");
 			Declaration const& declaration = parsed.declaration;
 			CHECK_EQUAL(run, declaration.name, "SC4RenderServices");
 			CHECK_EQUAL(run, declaration.neededBy, "Plop and Paint, Terrain Extensions and Zoning Extensions use its services.");
@@ -3063,14 +2468,14 @@ namespace optionsapi
 			}
 		}
 
-		/** SC4 Options API's own entry (6.4). */
+		/** SC4 Options API's own entry (6.4): one dropdown, its log level. */
 		void TestOptionsApiEntry(TestRun& run)
 		{
 			run.BeginCase("Entry: SC4 Options API");
-			Parsed const parsed = ParseEntry(run, OPTIONS_API_DECLARATION, "SC4OptionsAPI.dll");
+			Parsed const parsed = ParseEntry(run, GetOptionsApiDeclaration(), "SC4OptionsAPI.dll");
 			Declaration const& declaration = parsed.declaration;
 			CHECK_EQUAL(run, declaration.name, "SC4 Options API");
-			CHECK_EQUAL(run, JoinIds(declaration), "LoggingHeading,LogLevel");
+			CHECK_EQUAL(run, JoinIds(declaration), "LogLevel");
 
 			ExpectedRow const rows[] = {
 				{ .id = "LogLevel", .kind = SettingKind::Choice, .section = "Logging", .key = "LogLevel", .defaultValue = "info", .whenMissing = "info" },
@@ -3082,7 +2487,8 @@ namespace optionsapi
 			DeclaredSetting const* const row = FindSetting(declaration, "LogLevel");
 			if (CHECK(run, row != nullptr))
 			{
-				CHECK_EQUAL(run, JoinItems(row->items), "debug|Everything (for bug reports)\ninfo|Normal\nwarn|Warnings\nerror|Errors\noff|Off");
+				CHECK_EQUAL(run, row->label, "Log");
+				CHECK_EQUAL(run, JoinItems(row->items), "debug|Everything (for bug reports)\ninfo|Normal\nwarn|Warnings and errors\nerror|Errors only\noff|Off");
 				CHECK_EQUAL(run, row->choiceStyle, ChoiceStyle::Dropdown);
 				CHECK_EQUAL(run, row->effect, SettingEffect::Now);
 				CHECK_EQUAL(run, row->match, NameMatch::IgnoringCase);

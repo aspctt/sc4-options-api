@@ -20,10 +20,13 @@
 //// Dependencies
 
 #include "ModOptionsPage.h"
+#include "Declarations.h"
+#include "IniDocument.h"
 #include "IniFiles.h"
 #include "ModSwitches.h"
 #include "PendingWrites.h"
 #include "QueueStore.h"
+#include "SettingsPage.h"
 #include "TestHarness.h"
 #include "version.h"
 
@@ -35,11 +38,13 @@
 /*
  * The mod list's marks (docs/mod-options.md 7.3): every state a mod can be in, the words after
  * its name, the marks for unsaved edits and failed saves, and its colour, red winning over
- * grey. Then the small helpers the window's pages use: whether a page has settings Default
- * Settings can put back, and the count of changes in words. Then every sentence the window
- * shows, word for word, as the player reads them: the notes of SC4 Options API's own page and
- * of a DLL's page, which of them heads the page, a switch's refusals, a failed write, the
- * queue's sentences and the notice box's lines.
+ * grey. Then the small helpers the window's pages use: whether a page has a setting that
+ * stores a value, and the count of changes in words. Then the values of a row as the window
+ * compares, ticks and toggles them, by the rules of the declaration's row behind it (2.3), and
+ * the display lines each kind takes, a row that needs a newer plugin as its label alone
+ * (4.6). Then every sentence the window shows, word for word, as the player reads them: the
+ * notes of SC4 Options API's own page and of a DLL's page, which of them heads the page, a
+ * switch's refusals, a failed write, the queue's sentences and the notice box's lines.
  */
 namespace optionsapi
 {
@@ -63,6 +68,25 @@ namespace optionsapi
 			SettingKind kind = SettingKind::Checkbox;
 			char const* name = "";
 		};
+
+		/** One display line a page must show: its kind, its setting and item, a note's text. */
+		struct ExpectedLine
+		{
+			LineKind kind = LineKind::Blank;
+			size_t setting = 0;
+			size_t item = 0;
+			char const* text = "";
+		};
+
+		/**
+		 * Wraps a note at each line break in its text, standing in for the window's ruler,
+		 * which wraps by the width of the game's fonts, so a case says where its lines break.
+		 */
+		class LineBreakWrapper final : public NoteWrapper
+		{
+		public:
+			std::vector<std::string> Wrap(std::string const& text) override;
+		};
 	}
 
 	//// Constants
@@ -83,6 +107,24 @@ namespace optionsapi
 
 	namespace
 	{
+		std::vector<std::string> LineBreakWrapper::Wrap(std::string const& text)
+		{
+			// Every piece between breaks is a line, an empty one included, as a note's blank
+			// line between paragraphs keeps its place
+			std::vector<std::string> lines;
+			size_t start = 0;
+			size_t end = text.find('\n');
+			while (end != std::string::npos)
+			{
+				lines.push_back(text.substr(start, end - start));
+				start = end + 1;
+				end = text.find('\n', start);
+			}
+
+			lines.push_back(text.substr(start));
+			return lines;
+		}
+
 		/** The facts of a mod in a given state; problems and marks are set by each case. */
 		ListMarkFacts MakeFacts(bool isRunning, bool isOnAtNextStart, bool wasAddedAfterStart, bool wasOnAtStart)
 		{
@@ -187,7 +229,7 @@ namespace optionsapi
 			CHECK_EQUAL(run, mark.colour, ModMark::Normal);
 		}
 
-		/** Default Settings has something to put back only on a page with a storing setting. */
+		/** A page has a setting that stores a value only with a kind other than heading and note. */
 		void TestStoringSettings(TestRun& run)
 		{
 			run.BeginCase("Storing settings: an empty page");
@@ -216,6 +258,276 @@ namespace optionsapi
 				withSetting.settings.push_back(MakeSetting(storing.kind));
 				CHECK(run, HasStoringSettings(withSetting));
 			}
+		}
+
+		/** A page row of a kind, made from a declaration's row as BuildSettingsPage makes them. */
+		PageSetting MakeRowSetting(DeclaredSetting row, std::string const& value)
+		{
+			PageSetting setting = MakePageSetting(row);
+			setting.value = value;
+			return setting;
+		}
+
+		/** A checkbox row with its own words, and words it reads besides, ignoring case. */
+		DeclaredSetting MakeCheckboxRow(void)
+		{
+			DeclaredSetting row;
+			row.kind = SettingKind::Checkbox;
+			row.onWord = "on";
+			row.offWord = "off";
+			row.readOnWords = { "1", "enabled" };
+			row.readOffWords = { "0", "disabled" };
+			return row;
+		}
+
+		/** A set of flags with a separator of its own and a name kept without a checkbox. */
+		DeclaredSetting MakeFlagsRow(void)
+		{
+			DeclaredSetting row;
+			row.kind = SettingKind::Flags;
+			row.separator = '+';
+			row.items = { { "Residential", "Residential" }, { "Commercial", "Shops" }, { "KickOut", "" } };
+			return row;
+		}
+
+		/** A checkbox reads and compares by its row's words and match (IsCheckboxValueOn). */
+		void TestCheckboxValues(TestRun& run)
+		{
+			run.BeginCase("Row values: a checkbox's words");
+			DeclaredSetting row = MakeCheckboxRow();
+			CHECK(run, IsCheckboxOn(MakeRowSetting(row, "on")));
+			CHECK(run, IsCheckboxOn(MakeRowSetting(row, "ON")));
+			CHECK(run, IsCheckboxOn(MakeRowSetting(row, "1")));
+			CHECK(run, IsCheckboxOn(MakeRowSetting(row, "Enabled")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(row, "off")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(row, "0")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(row, "true")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(row, "")));
+
+			// Two words of the same state are one value, so a file's 1 is no change from on
+			PageSetting const setting = MakeRowSetting(row, "on");
+			CHECK(run, IsSameValue(setting, "1", "on"));
+			CHECK(run, IsSameValue(setting, "disabled", "OFF"));
+			CHECK(run, !IsSameValue(setting, "1", "off"));
+			CHECK(run, !IsSameValue(setting, "maybe", "on"));
+			CHECK(run, IsSameValue(setting, "maybe", "MAYBE"));
+
+			// MatchCase=yes: only the words as written
+			run.BeginCase("Row values: a checkbox with case");
+			row.match = NameMatch::WithCase;
+			CHECK(run, IsCheckboxOn(MakeRowSetting(row, "on")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(row, "On")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(row, "ENABLED")));
+			PageSetting const withCase = MakeRowSetting(row, "on");
+			CHECK(run, !IsSameValue(withCase, "On", "on"));
+			CHECK(run, IsSameValue(withCase, "1", "on"));
+
+			// The declaration's default words, as the host CreateFile row has them
+			run.BeginCase("Row values: the default words");
+			DeclaredSetting plain;
+			plain.kind = SettingKind::Checkbox;
+			CHECK(run, IsCheckboxOn(MakeRowSetting(plain, "true")));
+			CHECK(run, IsCheckboxOn(MakeRowSetting(plain, "TRUE")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(plain, "false")));
+			CHECK(run, !IsCheckboxOn(MakeRowSetting(plain, "1")));
+		}
+
+		/** Choices, numbers and text compare by their row's rules. */
+		void TestOtherValues(TestRun& run)
+		{
+			run.BeginCase("Row values: a choice");
+			DeclaredSetting choice;
+			choice.kind = SettingKind::Choice;
+			choice.items = { { "dark", "Dark" }, { "light", "Light" } };
+			PageSetting setting = MakeRowSetting(choice, "dark");
+			CHECK(run, IsSameValue(setting, "Dark", "dark"));
+			CHECK(run, !IsSameValue(setting, "light", "dark"));
+			choice.match = NameMatch::WithCase;
+			setting = MakeRowSetting(choice, "dark");
+			CHECK(run, !IsSameValue(setting, "Dark", "dark"));
+			CHECK(run, IsSameValue(setting, "dark", "dark"));
+
+			// By value within the row's places; more places equal only their own spelling
+			run.BeginCase("Row values: a number");
+			DeclaredSetting number;
+			number.kind = SettingKind::Number;
+			number.minimum = 50;
+			number.maximum = 300;
+			number.step = 5;
+			number.decimals = 2;
+			number.items = { { "screen", "Screen rate" } };
+			setting = MakeRowSetting(number, "1.00");
+			CHECK(run, IsSameValue(setting, "1.0", "1.00"));
+			CHECK(run, IsSameValue(setting, "1", "1.00"));
+			CHECK(run, !IsSameValue(setting, "1.005", "1.00"));
+			CHECK(run, IsSameValue(setting, "1.005", "1.005"));
+			CHECK(run, !IsSameValue(setting, "1.05", "1.00"));
+			CHECK(run, IsSameValue(setting, "SCREEN", "screen"));
+			CHECK(run, !IsSameValue(setting, "screen", "1.00"));
+
+			// Text compares exactly, case and all
+			run.BeginCase("Row values: a text");
+			DeclaredSetting text;
+			text.kind = SettingKind::Text;
+			setting = MakeRowSetting(text, "Hello");
+			CHECK(run, IsSameValue(setting, "Hello", "Hello"));
+			CHECK(run, !IsSameValue(setting, "hello", "Hello"));
+			CHECK(run, !IsSameValue(setting, "Hello ", "Hello"));
+		}
+
+		/** Flags hold names by the row's separator and match, and toggle in declaration order. */
+		void TestFlagValues(TestRun& run)
+		{
+			run.BeginCase("Row values: flags held");
+			DeclaredSetting row = MakeFlagsRow();
+			PageSetting setting = MakeRowSetting(row, " commercial + kickout ");
+			CHECK(run, HasFlag(setting, "Commercial"));
+			CHECK(run, HasFlag(setting, "KickOut"));
+			CHECK(run, !HasFlag(setting, "Residential"));
+			CHECK(run, IsSameValue(setting, "Commercial+KickOut", "kickout+commercial+Commercial"));
+			CHECK(run, !IsSameValue(setting, "Commercial", "Commercial+KickOut"));
+
+			// A comma is no separator for this row, so the whole text is one name
+			CHECK(run, !HasFlag(MakeRowSetting(row, "Residential,Commercial"), "Residential"));
+
+			// Toggled names come out in declaration order, as declared, by the row's separator,
+			// and the name without a checkbox stays
+			run.BeginCase("Row values: flags toggled");
+			CHECK_EQUAL(run, ToggleFlag(setting, "residential"), "Residential+Commercial+KickOut");
+			CHECK_EQUAL(run, ToggleFlag(setting, "Commercial"), "KickOut");
+			setting.value = "Commercial";
+			CHECK_EQUAL(run, ToggleFlag(setting, "Commercial"), "");
+			setting.value = "";
+			CHECK_EQUAL(run, ToggleFlag(setting, "Commercial"), "Commercial");
+			CHECK_EQUAL(run, ToggleFlag(setting, "Residential"), "Residential");
+
+			// With case, a name in another case is not held, and toggling it adds nothing
+			run.BeginCase("Row values: flags with case");
+			row.match = NameMatch::WithCase;
+			setting = MakeRowSetting(row, "Commercial+kickout");
+			CHECK(run, HasFlag(setting, "Commercial"));
+			CHECK(run, !HasFlag(setting, "commercial"));
+			CHECK(run, !HasFlag(setting, "KickOut"));
+			CHECK_EQUAL(run, ToggleFlag(setting, "Residential"), "Residential+Commercial");
+			CHECK_EQUAL(run, ToggleFlag(setting, "residential"), "Commercial");
+		}
+
+		/** A row of a kind with a label, made as BuildSettingsPage makes rows. */
+		DeclaredSetting MakeLabelledRow(SettingKind kind, char const* label)
+		{
+			DeclaredSetting row;
+			row.kind = kind;
+			row.label = label;
+			return row;
+		}
+
+		/** Checks a page's display lines against the ones expected, in order. */
+		void CheckLines(TestRun& run, std::vector<DisplayLine> const& lines, std::vector<ExpectedLine> const& expected)
+		{
+			if (!CHECK_EQUAL(run, lines.size(), expected.size()))
+			{
+				return;
+			}
+
+			for (size_t index = 0; index < lines.size(); ++index)
+			{
+				CHECK_EQUAL(run, lines[index].kind, expected[index].kind);
+				CHECK_EQUAL(run, lines[index].setting, expected[index].setting);
+				CHECK_EQUAL(run, lines[index].item, expected[index].item);
+				CHECK_EQUAL(run, lines[index].text, expected[index].text);
+			}
+		}
+
+		/** The lines each kind takes on a page (7.4), and a row needing a newer plugin's one line (4.6). */
+		void TestDisplayLines(TestRun& run)
+		{
+			LineBreakWrapper wrapper;
+
+			// One of each kind: a choice of three options is radio buttons, one styled as a
+			// dropdown is one line, a number with names is a dropdown and its field, and a flag
+			// without a label keeps its name off the page
+			run.BeginCase("Display lines: every kind");
+			DeclaredSetting radio = MakeLabelledRow(SettingKind::Choice, "Mode");
+			radio.items = { { "Off", "Off" }, { "Shadow", "Log only" }, { "Auto", "On" } };
+			DeclaredSetting dropdown = MakeLabelledRow(SettingKind::Choice, "Theme");
+			dropdown.items = { { "dark", "Dark" }, { "light", "Light" } };
+			dropdown.choiceStyle = ChoiceStyle::Dropdown;
+			DeclaredSetting slider = MakeLabelledRow(SettingKind::Number, "Save every");
+			slider.minimum = 1;
+			slider.maximum = 120;
+			DeclaredSetting field = slider;
+			field.numberStyle = NumberStyle::Field;
+			DeclaredSetting named = slider;
+			named.items = { { "screen", "Screen rate" } };
+			DeclaredSetting flags = MakeFlagsRow();
+			flags.label = "Zones";
+
+			ModPage page;
+			page.settings = {
+				MakeRowSetting(MakeLabelledRow(SettingKind::Heading, "Main settings"), ""),
+				MakeRowSetting(MakeLabelledRow(SettingKind::Note, "First line\nSecond line"), ""),
+				MakeRowSetting(MakeCheckboxRow(), "on"),
+				MakeRowSetting(radio, "Off"),
+				MakeRowSetting(dropdown, "dark"),
+				MakeRowSetting(slider, "15"),
+				MakeRowSetting(field, "15"),
+				MakeRowSetting(named, "screen"),
+				MakeRowSetting(MakeLabelledRow(SettingKind::Text, "Caption"), "Hello"),
+				MakeRowSetting(flags, "Residential"),
+				MakeRowSetting(MakeLabelledRow(SettingKind::Heading, "More settings"), ""),
+			};
+
+			CheckLines(run, BuildDisplayLines(page, wrapper), {
+				{ LineKind::Heading, 0, 0, "" },
+				{ LineKind::NoteLine, 1, 0, "First line" },
+				{ LineKind::NoteLine, 1, 0, "Second line" },
+				{ LineKind::Checkbox, 2, 0, "" },
+				{ LineKind::RadioOption, 3, 0, "" },
+				{ LineKind::RadioOption, 3, 1, "" },
+				{ LineKind::RadioOption, 3, 2, "" },
+				{ LineKind::Dropdown, 4, 0, "" },
+				{ LineKind::Slider, 5, 0, "" },
+				{ LineKind::Field, 6, 0, "" },
+				{ LineKind::NamedNumber, 7, 0, "" },
+				{ LineKind::Text, 8, 0, "" },
+				{ LineKind::FlagName, 9, 0, "" },
+				{ LineKind::FlagName, 9, 1, "" },
+				{ LineKind::Blank, 10, 0, "" },
+				{ LineKind::Heading, 10, 0, "" },
+			});
+
+			// A row this plugin cannot read in full is its label alone, whatever its kind: a
+			// choice without items, a number without a range, an unknown kind kept as a
+			// heading and a note each take one line, with no blank line before a heading
+			run.BeginCase("Display lines: rows that need a newer plugin");
+			std::vector<DeclaredSetting> newerRows = {
+				MakeLabelledRow(SettingKind::Checkbox, "Later checkbox"),
+				MakeLabelledRow(SettingKind::Choice, "Later choice"),
+				MakeLabelledRow(SettingKind::Number, "Later number"),
+				MakeLabelledRow(SettingKind::Heading, "Shortcut"),
+				MakeLabelledRow(SettingKind::Note, "A later note\nin two lines"),
+				MakeFlagsRow(),
+			};
+
+			page.settings = { MakeRowSetting(MakeCheckboxRow(), "on") };
+			for (DeclaredSetting& row : newerRows)
+			{
+				row.needsNewerPlugin = true;
+				page.settings.push_back(MakeRowSetting(row, ""));
+			}
+
+			CheckLines(run, BuildDisplayLines(page, wrapper), {
+				{ LineKind::Checkbox, 0, 0, "" },
+				{ LineKind::LabelOnly, 1, 0, "" },
+				{ LineKind::LabelOnly, 2, 0, "" },
+				{ LineKind::LabelOnly, 3, 0, "" },
+				{ LineKind::LabelOnly, 4, 0, "" },
+				{ LineKind::LabelOnly, 5, 0, "" },
+				{ LineKind::LabelOnly, 6, 0, "" },
+			});
+
+			run.BeginCase("Display lines: an empty page");
+			CheckLines(run, BuildDisplayLines(ModPage(), wrapper), {});
 		}
 
 		/** "1 change", else the plural, zero included. */
@@ -501,7 +813,7 @@ namespace optionsapi
 			// read again, so it shows once; a different failure shows beside it
 			run.BeginCase("DLL page: a failure the switch's problem already says");
 			facts = MakeDllFacts();
-			facts.switchProblem = "Foo.ini could not be read: the file is in use (error 32). The mod cannot be switched here.";
+			facts.switchProblem = "Foo.ini cannot be read (the file is in use, error 32), so the mod cannot be switched here.";
 			facts.failure = facts.switchProblem;
 			CheckNotes(run, BuildDllNotes(facts), { { NO_SETTINGS_NOTE, NoteSeverity::Plain }, { facts.switchProblem, NoteSeverity::Error } });
 
@@ -512,6 +824,34 @@ namespace optionsapi
 				{ facts.switchProblem, NoteSeverity::Error },
 				{ "This change cannot be kept: Pending.ini cannot hold it.", NoteSeverity::Error },
 			});
+
+			// A mod with settings shows them below the notes, so the page never says it knows
+			// none; everything else is said as before
+			run.BeginCase("DLL page: a mod with settings");
+			facts = MakeDllFacts();
+			facts.hasSettings = true;
+			notes = BuildDllNotes(facts);
+			CheckNotes(run, notes, {});
+			CHECK(run, FindPageNotice(notes) == nullptr);
+
+			facts.isInBothFolders = true;
+			facts.state = ListState::DidNotLoad;
+			facts.savedNote = "Foo.ini is written when the game closes.";
+			CheckNotes(run, BuildDllNotes(facts), {
+				{ BOTH_FOLDERS_NOTE, NoteSeverity::Warning },
+				{ "Foo did not load at this start. SC4OptionsAPI.log lists every DLL the game loaded.", NoteSeverity::Warning },
+				{ "Foo.ini is written when the game closes.", NoteSeverity::Information },
+			});
+
+			run.BeginCase("DLL page: a mod with settings, no session");
+			facts = MakeDllFacts();
+			facts.hasSettings = true;
+			facts.isSessionStarted = false;
+			CheckNotes(run, BuildDllNotes(facts), { { NO_SESSION_NOTE, NoteSeverity::Error } });
+
+			run.BeginCase("DLL page: another copy of SC4 Options API with settings");
+			facts.isOptionsApiCopy = true;
+			CheckNotes(run, BuildDllNotes(facts), { { COPY_NOTE, NoteSeverity::Warning } });
 		}
 
 		/** Every refusal names the file and what to fix; a file that cannot be read or written says why. */
@@ -526,10 +866,13 @@ namespace optionsapi
 			CHECK_EQUAL(run, DescribeSwitchRefusal(SwitchRefusal::DuplicateEnabled, "Foo.ini"), "Foo.ini has Enabled more than once under [Admin], so programs disagree on which one counts. Keep one to switch the mod here.");
 			CHECK_EQUAL(run, DescribeSwitchRefusal(SwitchRefusal::NotReadBack, "Foo.ini"), "SC4 Options API could not switch the mod in Foo.ini without changing other lines. Set Enabled under [Admin] to true or false by hand to switch it.");
 
+			// The reason comes in DescribeReadFailureInsideBrackets' words, so no bracket opens
+			// inside another, and the sentence is the one a settings page says of the same file
 			run.BeginCase("A loader ini that is read-only or could not be read");
 			CHECK_EQUAL(run, DescribeReadOnlyIni("Foo.ini"), "Foo.ini is read-only, so the mod cannot be switched here. Clear its read-only attribute to switch it.");
-			CHECK_EQUAL(run, DescribeUnreadIni("Foo.ini", "the file is in use (error 32)"), "Foo.ini could not be read: the file is in use (error 32). The mod cannot be switched here.");
-			CHECK_EQUAL(run, DescribeUnreadIni("Foo.ini", "Windows error (error 1117)."), "Foo.ini could not be read: Windows error (error 1117). The mod cannot be switched here.");
+			CHECK_EQUAL(run, DescribeUnreadIni("Foo.ini", "the file is in use, error 32"), "Foo.ini cannot be read (the file is in use, error 32), so the mod cannot be switched here.");
+			CHECK_EQUAL(run, DescribeUnreadIni("Foo.ini", "Windows error 1117"), "Foo.ini cannot be read (Windows error 1117), so the mod cannot be switched here.");
+			CHECK_EQUAL(run, DescribeUnreadIni("Foo.ini", ""), "Foo.ini cannot be read, so the mod cannot be switched here.");
 		}
 
 		/** A write in place that failed: the writer's reason, or the outcome's, and the backup when the file may be damaged. */
@@ -681,6 +1024,10 @@ namespace optionsapi
 		TestListMarks(run);
 		TestListRows(run);
 		TestStoringSettings(run);
+		TestCheckboxValues(run);
+		TestOtherValues(run);
+		TestFlagValues(run);
+		TestDisplayLines(run);
 		TestChangeCount(run);
 		TestPageNotice(run);
 		TestOptionsApiNotes(run);

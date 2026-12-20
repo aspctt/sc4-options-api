@@ -21,6 +21,7 @@
 
 #include "ModOptionsWindow.h"
 #include "BuiltInDeclarations.h"
+#include "Declarations.h"
 #include "GameDialogs.h"
 #include "IniDocument.h"
 #include "IniFiles.h"
@@ -29,11 +30,16 @@
 #include "ModOptionsPage.h"
 #include "ModOptionsScript.h"
 #include "ModOptionsSession.h"
+#include "ModRegistry.h"
 #include "ModSwitches.h"
 #include "PendingWrites.h"
 #include "PluginDlls.h"
+#include "PluginNames.h"
 #include "QueueStore.h"
 #include "SC4Version.h"
+#include "SettingValues.h"
+#include "SettingsPage.h"
+#include "SettingsSave.h"
 #include "UIScripts.h"
 #include "WindowsText.h"
 
@@ -66,6 +72,7 @@
 #include <stdlib.h>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace optionsapi
@@ -90,12 +97,13 @@ namespace optionsapi
 			// "Turn Off" or "Keep On", for a DLL other mods need (docs/mod-options.md 6.5)
 			NeededMod,
 
-			// The switches an Accept could not save, then what the others did; "OK" leaves the
-			// window open
+			// What an Accept could not save, switches, settings and whole files, then what the
+			// rest of it did; "OK" leaves the window open for another try
 			Failures,
 
-			// The switches that wait for the game's close or went to the VirtualStore; "OK"
-			// closes the window
+			// What an Accept saved that needs saying: switches and files that wait for the
+			// game's close, keys another program changed or removed meanwhile, and writes that
+			// went to the VirtualStore; "OK" closes the window
 			Saved,
 		};
 
@@ -119,15 +127,35 @@ namespace optionsapi
 
 		/**
 		 * One entry of the mod list as the window keeps it: the entry the pure page code knows,
-		 * and for a DLL what its switch needs (docs/mod-options.md 6.5).
+		 * for a DLL what its switch needs (docs/mod-options.md 6.5), and the settings its
+		 * declaration gives it (6.1 to 6.4, 7.4).
 		 */
 		struct ListedMod
 		{
 			ModEntry entry;
 
-			// Whether the entry is a DLL with a switch; SC4 Options API's own entry is not
+			// Whether the entry is a DLL with a switch; SC4 Options API's own entry is not. Our
+			// own entry still fills the DLL's path, with its display name and isLoaded, as its
+			// settings live beside our DLL and are saved as any running mod's are.
 			bool isDll = false;
 			PluginDll dll;
+
+			// Where its settings come from (2.1), and whether it has any: a declaration file
+			// beside it or a built-in entry, which puts it above the list's separator (7.3)
+			ModDeclaration declaration;
+			bool hasSettings = false;
+
+			// The files its rows keep their values in, as read for its page: at the opening, or
+			// again after an Accept that saved anything of this mod, and a file whose failed row
+			// that read found read-only once more at the next Accept (RefreshReadOnlyChanges).
+			// Accept compares them with the files as they are then, to find one that appeared or
+			// went since.
+			std::vector<SettingsFileFacts> files;
+
+			// The settings page built from them: its host notes and whether it has a problem.
+			// Its rows are moved into the entry's page, behind the host notes, where the player
+			// changes them, so they are kept once rather than in two copies that could differ.
+			SettingsPage settingsPage;
 
 			// The DLL's loader ini and sc4pac's copy of it, as last read: at the opening, or at
 			// the last Accept that switched it
@@ -142,6 +170,12 @@ namespace optionsapi
 			// cannot be saved, which adds what the editor and the game's rule refuse
 			std::string readProblem;
 			std::string switchProblem;
+
+			// Whether that switch problem is the loader ini's own file problem: a read that
+			// failed, its read-only attribute, or bytes the editor refuses whole. A settings
+			// page whose rows live in that file words it already, for the switch too, so the
+			// page leaves the switch's own sentence for it out (docs/mod-options.md 7.4).
+			bool isSwitchProblemInFile = false;
 
 			// Whether its page has a problem of its own, which turns its name red
 			bool hasPageProblem = false;
@@ -166,6 +200,79 @@ namespace optionsapi
 
 			// The page notice: the most serious of its page's notes, or empty
 			std::string notice;
+		};
+
+		/**
+		 * A file an Accept saved through the queue: its rows merged into the candidate queue
+		 * for the game's close, or written now while the queue held an item for the file, which
+		 * was merged too so the close cannot write the old values back. Either fails with the
+		 * queue when Pending.ini cannot be saved after (docs/mod-options.md 7.5).
+		 */
+		struct QueuedFileSave
+		{
+			// The mod, and the rows saved, by their index in its page's settings
+			size_t mod = 0;
+			std::vector<size_t> rows;
+
+			// Whether the file was written now, so only the queue's save is left to fail it
+			bool isWrittenNow = false;
+
+			// What the notice says once the queue is saved: "<Name>: X.ini is written when the
+			// game closes.", or empty for a file written now or a merge that left nothing
+			std::string noticeLine;
+
+			// For a file queued for the close: keys another program removed meanwhile, which
+			// the queued item puts back at their defaults (6.2 rule 8), said once the queue is
+			// saved; and what is said of them instead when it cannot be, as nothing is
+			// written then and each key stays as that program left it
+			std::vector<std::string> putBackLines;
+			std::vector<std::string> leftLines;
+		};
+
+		/** What one Accept did, gathered mod by mod, for the queue's save, the notice and the log. */
+		struct AcceptReport
+		{
+			// The mods whose switch changed; of those, the switches merged into the candidate
+			// queue, and those written now over a switch the queue still held, both of which
+			// fail when the queue cannot be saved; and how many were written now
+			std::vector<size_t> switchedMods;
+			std::vector<size_t> queuedSwitches;
+			std::vector<size_t> mergedSwitches;
+			size_t writtenSwitches = 0;
+
+			// The files saved through the queue, and how many settings were written now
+			std::vector<QueuedFileSave> queuedFiles;
+			size_t writtenSettings = 0;
+
+			// The notice's lines: what failed, then what was held, changed meanwhile or went to
+			// the VirtualStore, each said once
+			std::vector<std::string> failureLines;
+			std::vector<std::string> savedLines;
+		};
+
+		/**
+		 * A row an Accept could not save, which keeps its pending value and its reason when its
+		 * page is built again from the files (docs/mod-options.md 7.5). Rows are found again by
+		 * their ID, the host CreateFile row, which has none, by its role.
+		 */
+		struct FailedRow
+		{
+			SettingRole role = SettingRole::Declared;
+			std::string id;
+			std::string value;
+			std::string failure;
+		};
+
+		/**
+		 * Answers that no edit is held by its file, so a merge into the queue only puts the
+		 * new edits in place of the old ones of the same keys and keeps every one. The opening
+		 * re-keys a queued item this way (AlignQueuedEdits): it already dropped held edits by
+		 * the files' plain text, and the re-keyed item must keep what the close would write.
+		 */
+		class cNothingHeld final : public TargetFileState
+		{
+		public:
+			bool IsHeldNow(std::string_view targetPath, PendingEdit const& edit) override;
 		};
 
 		/**
@@ -262,13 +369,57 @@ namespace optionsapi
 
 			/**
 			 * Reads the list for an opening: SC4 Options API's own entry, then every DLL in both
-			 * Plugins folders as they are now, each with its switch and its page
-			 * (docs/mod-options.md 6.5 and 7.3).
+			 * Plugins folders as they are now, each with its switch, its declaration and its page
+			 * (docs/mod-options.md 6.5, 7.3 and 7.4).
 			 */
 			void LoadMods(void);
 
-			/** A DLL's entry as this opening finds it: its switch, what the start did, its page. */
+			/**
+			 * A DLL's entry as this opening finds it: its declaration and name, its switch, what
+			 * the start did, its settings and its page.
+			 */
 			ListedMod MakeDllEntry(PluginDll const& dll);
+
+			/**
+			 * Reads a mod's settings files as they are now and builds its settings page from
+			 * them, the queue this opening holds laid over (docs/mod-options.md 6.3 and 7.4), its
+			 * items for those files first put under the rules of the rows they name. The page's
+			 * settings become the new rows alone; the caller puts the host notes in front
+			 * (BuildDllPage, BuildOptionsApiPage).
+			 */
+			void BuildSettings(ListedMod& mod);
+
+			/**
+			 * Everything a mod's settings page is built from (SettingsPage.h): its name, its
+			 * declaration and build, whether its DLL runs and the queue can be saved, the files
+			 * given, the queue's items for them and the values the session started with.
+			 */
+			SettingsPageInput MakeSettingsInput(ListedMod const& mod, std::vector<SettingsFileFacts> const& files) const;
+
+			/**
+			 * Re-keys the queue's items for a mod's files to the rows they name
+			 * (AlignQueuedEdits), in this opening's queue, which the next Accept saves: an item
+			 * left in Pending.ini under rules its declaration has changed since would have the
+			 * close write a value the page does not show.
+			 */
+			void AlignQueuedItems(ListedMod const& mod);
+
+			/**
+			 * Before an Accept saves a mod: reads again the rows an earlier Accept could not save
+			 * that its rebuild found read-only, from the files as they are now, the player's
+			 * value kept. What kept them read-only may be fixed since (a read-only attribute
+			 * cleared, a program closed that held the file), and Accept saves no read-only row.
+			 * The page's other rows stay as they are, so a change made since keeps what it was
+			 * opened with (docs/mod-options.md 6.2 rule 9 and 7.5).
+			 */
+			void RefreshReadOnlyChanges(ListedMod& mod);
+
+			/**
+			 * Builds a mod's settings again after an Accept, from the files as it left them: rows
+			 * that failed keep their pending value and their reason, the rest show the files
+			 * (docs/mod-options.md 7.5).
+			 */
+			void RebuildSettings(ListedMod& mod);
 
 			/** The queue's item for a file, as this opening holds the queue, or null. */
 			PendingItem const* FindQueuedItem(std::string const& targetPath) const;
@@ -276,7 +427,10 @@ namespace optionsapi
 			/** Where the mod shown last sits in the list read for this opening. */
 			size_t FindShownMod(void) const;
 
-			/** Fills SC4 Options API's own page: its version, its folders and what the start did. */
+			/**
+			 * Puts the host notes on SC4 Options API's own page, in front of its log setting: its
+			 * version, its folders, what the start did, then what its settings page says.
+			 */
 			void BuildOptionsApiPage(void);
 
 			/** Flips a DLL's switch, unless other mods need it, in which case the notice asks first. */
@@ -318,6 +472,13 @@ namespace optionsapi
 			/** Shows a mod's page, and its description in the box below. */
 			void SelectMod(size_t modIndex);
 
+			/**
+			 * Shows a page's notice, the most serious of its notes, on its one line: as many of
+			 * the note's whole sentences as fit, the rest left to the note below, which loses
+			 * what the notice shows (docs/mod-options.md 7.5).
+			 */
+			void ShowPageNotice(ModPage const& page, std::string const& pageNoticeText);
+
 			/** Shows the page from its first shown line. */
 			void ShowPage(void);
 
@@ -330,10 +491,19 @@ namespace optionsapi
 			/** Fills the description box: a setting's when one is given, else the mod's. */
 			void ShowDescription(PageSetting const* setting);
 
-			/** Shows "*" on a row whose value changed and waits for the next start. */
+			/**
+			 * Shows a row's marker (docs/mod-options.md 7.4): "!" for a row that is read-only or
+			 * was not saved, else "*" for a value that waits for the next start, else none.
+			 */
 			void ShowMarker(uint32_t row, PageSetting const& setting);
 
-			/** How many values differ from what the window opened with, and switches flipped. */
+			/**
+			 * Shows the page again after its values changed: the greying they decide, every row,
+			 * the list's marks, Default Settings and the description.
+			 */
+			void ShowChangedPage(void);
+
+			/** How many settings differ from what the window opened with, and switches flipped. */
 			size_t CountChanges(void) const;
 
 			/** Acts on a button: a list row's switch or name, a setting's box, or the bottom row. */
@@ -344,6 +514,13 @@ namespace optionsapi
 
 			/** Takes a slider's or scrollbar's new position. */
 			void OnSliderMoved(uint32_t controlId);
+
+			/**
+			 * Counts a setting's slider once it is let go (docs/mod-options.md 7.4): the rest of
+			 * the page follows the value its drag left, which a refill during the drag would
+			 * have pulled the thumb from.
+			 */
+			void OnSliderReleased(uint32_t controlId);
 
 			/** Takes a dropdown's new choice. */
 			void OnDropdownChanged(uint32_t controlId);
@@ -365,14 +542,64 @@ namespace optionsapi
 			PageSetting* SettingOfRow(uint32_t row);
 
 			/**
-			 * Saves every changed switch (docs/mod-options.md 6.5 and 7.5), then saves the queue
-			 * once. Failures keep their pending boxes and the window open, listed in the notice;
-			 * otherwise the notice says what waits for the game's close, or the window closes.
+			 * Saves every changed switch and setting (docs/mod-options.md 6.2, 6.3, 6.5 and 7.5),
+			 * then saves the queue once. Failures keep their pending values and the window open,
+			 * listed in the notice; otherwise the notice says what waits for the game's close,
+			 * changed meanwhile or went to the VirtualStore, or the window closes.
 			 */
 			void Accept(void);
 
+			/**
+			 * Saves one mod's changes at Accept: its switch through SaveSwitch unless it is folded
+			 * into a settings file's save, then each file whose rows changed, read again now.
+			 */
+			void SaveModChanges(size_t modIndex, PendingWrites& candidate, TargetFileState& state, AcceptReport& report);
+
+			/**
+			 * Saves one file of a mod's page at Accept (docs/mod-options.md 6.2 and 6.3): planned
+			 * on the file as read just now, then written in place, merged into the candidate
+			 * queue, or refused, each row's own result said on it, and the folded switch with it.
+			 */
+			void SaveSettingsFile(size_t modIndex, SettingsFileFacts const& file, FileSaveContext const& context, PendingWrites& candidate, TargetFileState& state, AcceptReport& report);
+
+			/**
+			 * Gives each row a plan refused its "Not saved" reason (docs/mod-options.md 7.5): its
+			 * own sentence, or the whole file's when the file was refused with it, which the
+			 * notice then says once for the mod rather than once a row.
+			 */
+			void FailRefusedRows(size_t modIndex, FileSavePlan const& plan, AcceptReport& report);
+
+			/**
+			 * Says what became of each key another program changed while the window was open
+			 * (6.2 rules 8 and 9, 8): left as it wrote it, or, for a Required or Hidden key it
+			 * removed, put back at its default by the file's save, when that save went through.
+			 */
+			void ReportChangedMeanwhile(size_t modIndex, SettingsFileFacts const& file, FileSavePlan const& plan, bool isFileSaved, AcceptReport& report);
+
+			/**
+			 * Carries out a plan that writes a file now, or finds it holds every value already:
+			 * written in place with its backup and read back, its queued item merged, the saved
+			 * rows logged and their running values moved on, or every row failed with the
+			 * writer's reason. True when the file was written.
+			 */
+			bool WriteSettingsFile(size_t modIndex, SettingsFileFacts const& file, FileSavePlan const& plan, std::vector<size_t> const& savedRows, PendingWrites& candidate, TargetFileState& state, AcceptReport& report);
+
+			/**
+			 * Carries out a plan that queues a file for the game's close: its item merged into
+			 * the candidate queue, or every row failed when Pending.ini cannot hold it. True when
+			 * the candidate holds an item for the file after the merge.
+			 */
+			bool QueueSettingsFile(size_t modIndex, SettingsFileFacts const& file, FileSavePlan const& plan, std::vector<size_t> const& savedRows, PendingWrites& candidate, TargetFileState& state, AcceptReport& report);
+
 			/** Puts the shown page's settings back to their defaults, without saving. */
 			void ResetPage(void);
+
+			/**
+			 * Applies a log level an Accept saved on SC4 Options API's own page, once the window
+			 * is gone (docs/mod-options.md 6.4 and 7.5), so the lines about closing it are written
+			 * at the level they were asked at.
+			 */
+			void ApplySavedLogLevel(void);
 
 			/** Ends the modal loop, once. Run takes the window down after the loop returns. */
 			void Close(void);
@@ -402,6 +629,13 @@ namespace optionsapi
 			 * messages a player's changes do, which are ignored meanwhile.
 			 */
 			bool isFilling = false;
+
+			/**
+			 * Whether the last commit of a field refused the typed text. Accept commits the
+			 * focused field inside FocusWindow, through the field's lost focus, so the refusal
+			 * reaches it only this way, and keeps the window open with the sentence showing.
+			 */
+			bool wasCommitRefused = false;
 
 			// The pooled controls, found once the window is built. The window owns them, so
 			// they are only valid while it is open.
@@ -452,6 +686,13 @@ namespace optionsapi
 			// What the notice box shows, and for a needed DLL, which entry it asks about
 			NoticeKind noticeKind = NoticeKind::None;
 			size_t noticeMod = 0;
+
+			/**
+			 * A log level an Accept wrote to SC4OptionsAPI.ini as a Now row, which Run applies
+			 * once the window is gone (docs/mod-options.md 7.5), and whether there is one
+			 */
+			bool hasSavedLogLevel = false;
+			std::string savedLogLevel;
 		};
 	}
 
@@ -511,10 +752,24 @@ namespace optionsapi
 		// and the ellipsis; past that both are shortened as one
 		constexpr int32_t MINIMUM_SHORTENED_TEXT_WIDTH = 40;
 
-		// SC4 Options API's own entry: its name in the list, on its page, and its description
+		// SC4 Options API's own entry: its name in the list, on its page and in sentences, and
+		// its description
 		constexpr char const* OPTIONS_API_ENTRY_NAME = "Options API";
 		constexpr char const* OPTIONS_API_PAGE_NAME = "SC4 Options API";
-		constexpr char const* OPTIONS_API_DESCRIPTION = "What SC4 Options API found at this start: its folders, and the changes that wait for the game to close.";
+		constexpr char const* OPTIONS_API_DESCRIPTION = "What SC4 Options API found at this start: its folders and the changes that wait for the game to close. Below them, how much it writes to SC4OptionsAPI.log.";
+
+		// The ID of the log level row on SC4 Options API's own page (docs/mod-options.md 6.4),
+		// whose saved value Run applies once the window is gone
+		constexpr char const* OPTIONS_API_LOG_LEVEL_ID = "LogLevel";
+
+		// What a row's failure starts with when the reason is a refusal's sentence, as
+		// DescribeWriteFailure starts its own (docs/mod-options.md 7.5)
+		constexpr char const* NOT_SAVED_START = "Not saved: ";
+
+		// A row's marker: read-only or not saved, and a value that waits for the next start
+		// (docs/mod-options.md 7.4)
+		constexpr char const* PROBLEM_MARKER = "!";
+		constexpr char const* WAITING_MARKER = "*";
 
 		// Why a switch that needs the queue cannot be saved while Pending.ini could not be read
 		// at this start: the store keeps that file as it is until the next start reads it
@@ -627,34 +882,199 @@ namespace optionsapi
 		}
 
 		/**
-		 * Why a typed text cannot be saved, or nothing when it can. No ini line holds a control
-		 * character, and GetPrivateProfileString strips spaces and a pair of quotes at either
-		 * end, so the mod would read another value than the one shown (docs/mod-options.md 7.4).
+		 * Whether a number's value is one of its named values, rather than a number, compared
+		 * by the row's own rules, so a MatchCase row's name only counts in its own case
 		 */
-		std::string RefuseText(std::string const& text)
-		{
-			for (char const character : text)
-			{
-				if (static_cast<unsigned char>(character) < 0x20)
-				{
-					return "The text cannot hold tabs or line breaks.";
-				}
-			}
-
-			if (!text.empty() && (text.front() == ' ' || text.back() == ' ' || text.front() == '"' || text.back() == '"'))
-			{
-				return "Spaces and quotes at either end of the text are not kept by the mod, so they cannot be saved.";
-			}
-
-			return std::string();
-		}
-
-		/** Whether a number's value is one of its named values, rather than a number. */
 		bool IsNamedValue(PageSetting const& setting)
 		{
 			for (ChoiceItem const& item : setting.items)
 			{
-				if (_stricmp(item.value.c_str(), setting.value.c_str()) == 0)
+				if (IsSameValue(setting, item.value, setting.value))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		/** Whether a kind stores a value in a file, as headings and notes do not. */
+		bool IsStoringKind(SettingKind kind)
+		{
+			return kind != SettingKind::Heading && kind != SettingKind::Note;
+		}
+
+		/** Whether a page row is a host note SC4 Options API put in front of the settings. */
+		bool IsHostNote(PageSetting const& setting)
+		{
+			return setting.role == SettingRole::HostNote;
+		}
+
+		/** Whether a page row is one Accept saves: a declared row, or the host "Create X.ini" one. */
+		bool IsSavedRole(PageSetting const& setting)
+		{
+			return setting.role == SettingRole::Declared || setting.role == SettingRole::CreateFileRow;
+		}
+
+		/**
+		 * Whether a row is a change Accept saves in a file (docs/mod-options.md 7.5): a declared
+		 * row whose value differs from the opened one, greyed or not, or the host row asking to
+		 * create the file, ticked or unticked since the opening (unticking withdraws a request
+		 * an earlier Accept queued, SettingsSave.cpp). A read-only row is not saved, as the
+		 * save's own choice of rows agrees (SettingsSave.cpp, FindChangedRows); one that still
+		 * holds a change is failed with its reason instead (IsReadOnlyChange).
+		 */
+		bool IsChangeInFile(PageSetting const& setting, std::string_view filePath)
+		{
+			return IsSavedRole(setting) && !setting.filePath.empty() && IsSamePathText(setting.filePath, filePath) && setting.readOnlyReason.empty() && IsSettingChanged(setting);
+		}
+
+		/**
+		 * Whether a row holds a change it cannot take: read-only, yet with a value that differs
+		 * from the one it opened with. Only a row an earlier Accept could not save gets there,
+		 * its value kept over a rebuild that found it read-only (RestoreFailedRows), and Accept
+		 * would otherwise skip it unsaid.
+		 */
+		bool IsReadOnlyChange(PageSetting const& setting)
+		{
+			return IsSavedRole(setting) && !setting.readOnlyReason.empty() && IsSettingChanged(setting);
+		}
+
+		/**
+		 * Whether a page row is the one a role and an ID name: the host CreateFile row by its
+		 * role, as it has no ID, and a declared row by its ID ignoring ASCII case, as IDs are
+		 * unique that way (4.2)
+		 */
+		bool IsSameRow(PageSetting const& setting, SettingRole role, std::string const& id)
+		{
+			if (role == SettingRole::CreateFileRow)
+			{
+				return setting.role == SettingRole::CreateFileRow;
+			}
+
+			return role == SettingRole::Declared && setting.role == SettingRole::Declared && IsSameName(setting.id, id, NameMatch::IgnoringCase);
+		}
+
+		/**
+		 * A row as the log names it: its key and section, or its label for the host "Create
+		 * X.ini" row, which writes no key of its own
+		 */
+		std::string NameRowForLog(PageSetting const& setting)
+		{
+			if (setting.row.key.empty())
+			{
+				return "\"" + setting.label + "\"";
+			}
+
+			return setting.row.key + " in [" + setting.row.section + "]";
+		}
+
+		/** The row of a page a role and an ID name (IsSameRow), or null when the page has none. */
+		PageSetting const* FindSameRow(std::vector<PageSetting> const& settings, SettingRole role, std::string const& id)
+		{
+			for (PageSetting const& setting : settings)
+			{
+				if (IsSameRow(setting, role, id))
+				{
+					return &setting;
+				}
+			}
+
+			return nullptr;
+		}
+
+		/** The rows of a page that changed in a file, by their index in the page's settings. */
+		std::vector<size_t> FindChangedRows(std::vector<PageSetting> const& settings, std::string_view filePath)
+		{
+			std::vector<size_t> rows;
+			for (size_t index = 0; index < settings.size(); ++index)
+			{
+				if (IsChangeInFile(settings[index], filePath))
+				{
+					rows.push_back(index);
+				}
+			}
+
+			return rows;
+		}
+
+		/**
+		 * The rows a plan saved, by their index in the page's settings. An index past the
+		 * settings, which a plan made from them never gives, is left out rather than trusted.
+		 */
+		std::vector<size_t> FindSavedRows(FileSavePlan const& plan, size_t settingCount)
+		{
+			std::vector<size_t> rows;
+			for (RowSave const& rowSave : plan.rows)
+			{
+				if (rowSave.result == RowSaveResult::Saved && rowSave.setting < settingCount)
+				{
+					rows.push_back(rowSave.setting);
+				}
+			}
+
+			return rows;
+		}
+
+		/** A file among those a page was read from, the paths compared as Windows compares names, or null. */
+		SettingsFileFacts const* FindFileFacts(std::vector<SettingsFileFacts> const& files, std::string_view path)
+		{
+			for (SettingsFileFacts const& file : files)
+			{
+				if (IsSamePathText(file.path, path))
+				{
+					return &file;
+				}
+			}
+
+			return nullptr;
+		}
+
+		/**
+		 * The DLL's loader ini among the files a page was read from, or null when no row keeps
+		 * a value in it
+		 */
+		SettingsFileFacts const* FindFileFactsOfLoaderIni(std::vector<SettingsFileFacts> const& files)
+		{
+			for (SettingsFileFacts const& file : files)
+			{
+				if (file.isLoaderIni)
+				{
+					return &file;
+				}
+			}
+
+			return nullptr;
+		}
+
+		/**
+		 * Whether a mod's switch is folded into its loader ini's settings save rather than
+		 * written on its own (docs/mod-options.md 6.5): two saves of one file would each start
+		 * from bytes the other changed, and a queued creation made by the switch alone would
+		 * lack the keys the rows' mod needs. Only for a build its declaration knows, with a
+		 * row of this plugin's level that keeps a value in the loader ini: the fold adds the
+		 * declaration's Required and Hidden keys to the file, and may create it from the
+		 * declaration, which a build the declaration was not checked against must never get
+		 * (6.4), and rows that need a newer SC4 Options API may mean more than this plugin
+		 * reads. Any other switch writes [Admin] Enabled alone, through SaveSwitch.
+		 */
+		bool ShouldFoldSwitch(ListedMod const& mod)
+		{
+			Declaration const& declaration = mod.declaration.declaration;
+			if (!mod.hasSettings || !mod.declaration.isKnownBuild || declaration.needsNewerPlugin)
+			{
+				return false;
+			}
+
+			SettingsFileFacts const* const loaderIni = FindFileFactsOfLoaderIni(mod.files);
+			if (loaderIni == nullptr)
+			{
+				return false;
+			}
+
+			for (DeclaredSetting const& row : declaration.settings)
+			{
+				if (IsStoringKind(row.kind) && !row.needsNewerPlugin && IsSameName(row.file, loaderIni->name, NameMatch::IgnoringCase))
 				{
 					return true;
 				}
@@ -664,19 +1084,270 @@ namespace optionsapi
 		}
 
 		/**
+		 * Whether a mod's settings page words a problem of its DLL's loader ini, a file its
+		 * rows keep values in, that keeps the file from being read or written: the page's file
+		 * note (SettingsPage.cpp, FindFileProblem), which for the loader ini says the mod
+		 * cannot be switched here either (docs/mod-options.md 7.4). A declaration that needs a
+		 * newer SC4 Options API gets no notes about its files, and a missing file has no such
+		 * problem.
+		 */
+		bool HasLoaderIniFileProblem(ListedMod const& mod)
+		{
+			if (!mod.hasSettings || mod.declaration.declaration.needsNewerPlugin)
+			{
+				return false;
+			}
+
+			SettingsFileFacts const* const loaderIni = FindFileFactsOfLoaderIni(mod.files);
+			if (loaderIni == nullptr || !loaderIni->isPresent)
+			{
+				return false;
+			}
+
+			if (!loaderIni->isRead || loaderIni->isReadOnlyAttribute || loaderIni->isAccessDenied)
+			{
+				return true;
+			}
+
+			// Bytes the editor refuses whole, UTF-16 or over 1 MiB, which the page notes too
+			IniDocument document;
+			IniRefusal refusal = IniRefusal::None;
+			return !document.Load(loaderIni->bytes, refusal);
+		}
+
+		/**
+		 * Makes a mod's rows known to the queue's merging, by the file each keeps its value in,
+		 * so an edit back to what its file holds is dropped by the row's own rules
+		 * (docs/mod-options.md 6.3). Rows that need a newer SC4 Options API are left to the
+		 * plain comparison, as their rules may mean more than this plugin reads.
+		 */
+		void AddFileRows(ListedMod const& mod, SettingsFileState& state)
+		{
+			if (!mod.hasSettings)
+			{
+				return;
+			}
+
+			for (SettingsFileFacts const& file : mod.files)
+			{
+				std::vector<DeclaredSetting> rows;
+				for (DeclaredSetting const& row : mod.declaration.declaration.settings)
+				{
+					if (IsStoringKind(row.kind) && !row.needsNewerPlugin && IsSameName(row.file, file.name, NameMatch::IgnoringCase))
+					{
+						rows.push_back(row);
+					}
+				}
+
+				state.AddRows(file.path, rows);
+			}
+		}
+
+		/**
+		 * Whether Default Settings has anything to put back on a page: a declared row the player
+		 * can change now (docs/mod-options.md 7.5). The button is greyed otherwise.
+		 */
+		bool CanResetPage(ModPage const& page)
+		{
+			for (PageSetting const& setting : page.settings)
+			{
+				if (setting.role == SettingRole::Declared && IsSettingEditable(setting))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		/** Whether a mod has anything Accept would save: its switch flipped, or a setting changed. */
+		bool HasChanges(ListedMod const& mod)
+		{
+			if (mod.isDll && mod.entry.isOn != mod.entry.wasOnWhenOpened)
+			{
+				return true;
+			}
+
+			for (PageSetting const& setting : mod.entry.page.settings)
+			{
+				if (IsSettingChanged(setting))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		/** Whether an Accept of this opening failed to save a mod's switch or any of its rows. */
+		bool HasFailedSave(ListedMod const& mod)
+		{
+			if (!mod.failure.empty())
+			{
+				return true;
+			}
+
+			for (PageSetting const& setting : mod.entry.page.settings)
+			{
+				if (!setting.failure.empty())
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		/**
+		 * Whether what SC4 Options API found of a mod's settings is a problem that turns its
+		 * name red (docs/mod-options.md 7.3): its settings page says so, or, for a mod without
+		 * settings, a declaration file beside it was not used (4.6).
+		 */
+		bool HasSettingsProblem(ListedMod const& mod)
+		{
+			return mod.hasSettings ? mod.settingsPage.hasProblem : !mod.declaration.unusedNotes.empty();
+		}
+
+		/** A DLL's version as the version note says it, "1.3.0.0", or empty without a version resource. */
+		std::string DescribeVersion(PluginDll const& dll)
+		{
+			if (!dll.hasVersion)
+			{
+				return std::string();
+			}
+
+			return std::to_string(dll.version[0]) + "." + std::to_string(dll.version[1]) + "." + std::to_string(dll.version[2]) + "." + std::to_string(dll.version[3]);
+		}
+
+		/** Adds a line to the notice's lines unless it is there already, so a shared reason is said once. */
+		void AddNoticeLine(std::vector<std::string>& noticeLines, std::string const& line)
+		{
+			if (line.empty() || std::find(noticeLines.begin(), noticeLines.end(), line) != noticeLines.end())
+			{
+				return;
+			}
+
+			noticeLines.push_back(line);
+		}
+
+		/** Adds a line of text below the text there, or starts it. Empty lines are left out. */
+		void AppendLine(std::string& text, std::string const& line)
+		{
+			if (line.empty())
+			{
+				return;
+			}
+
+			if (!text.empty())
+			{
+				text.push_back('\n');
+			}
+
+			text.append(line);
+		}
+
+		/** Adds a sentence about where a save went to what a mod's page says of its last Accept. */
+		void AddSavedNote(ListedMod& mod, std::string const& sentence)
+		{
+			if (sentence.empty() || mod.savedNote.find(sentence) != std::string::npos)
+			{
+				return;
+			}
+
+			mod.savedNote = mod.savedNote.empty() ? sentence : mod.savedNote + " " + sentence;
+		}
+
+		/** Gives rows of a page the reason they were not saved. */
+		void FailRows(std::vector<PageSetting>& settings, std::vector<size_t> const& rows, std::string const& failure)
+		{
+			for (size_t const row : rows)
+			{
+				settings[row].failure = failure;
+			}
+		}
+
+		/** The rows of a page that an Accept could not save, with their pending values and reasons. */
+		std::vector<FailedRow> CollectFailedRows(std::vector<PageSetting> const& settings)
+		{
+			std::vector<FailedRow> failedRows;
+			for (PageSetting const& setting : settings)
+			{
+				if (!setting.failure.empty() && IsSavedRole(setting))
+				{
+					failedRows.push_back({ setting.role, setting.id, setting.value, setting.failure });
+				}
+			}
+
+			return failedRows;
+		}
+
+		/**
+		 * Gives the rows of a page built again the pending values and reasons of the rows that
+		 * failed, found by their ID or the host CreateFile row's role (IsSameRow). A row the
+		 * page no longer has is dropped.
+		 */
+		void RestoreFailedRows(std::vector<PageSetting>& settings, std::vector<FailedRow> const& failedRows)
+		{
+			for (FailedRow const& failed : failedRows)
+			{
+				for (PageSetting& setting : settings)
+				{
+					if (IsSameRow(setting, failed.role, failed.id))
+					{
+						setting.value = failed.value;
+						setting.failure = failed.failure;
+						break;
+					}
+				}
+			}
+		}
+
+		/** Whether a mod comes before another in the list: by the names shown, as the scan orders DLLs. */
+		bool IsModListedBefore(ListedMod const& first, ListedMod const& second)
+		{
+			return IsListedBefore(first.dll, second.dll);
+		}
+
+		/**
 		 * A number's step from its minimum, for the slider and the arrows. A value that is not
 		 * a number, such as a named one, counts as the minimum.
 		 */
 		int64_t StepIndexOf(PageSetting const& setting)
 		{
+			if (setting.step <= 0)
+			{
+				return 0;
+			}
+
+			// A value more precise than the row, which the page shows as the file holds it
+			// (4.5), counts as its rounded value, as the same text typed would. Read as the
+			// minimum, its slider would be drawn there and one arrow click would jump to it.
 			int64_t value = 0;
-			if (setting.step <= 0 || !ParseScaledNumber(setting.value, setting.decimals, value))
+			if (!ParseScaledNumber(setting.value, setting.decimals, value) && !ParseTypedNumber(setting.value, setting.decimals, value))
 			{
 				return 0;
 			}
 
 			int64_t const clamped = std::min(std::max(value, setting.minimum), setting.maximum);
 			return (clamped - setting.minimum) / setting.step;
+		}
+
+		/**
+		 * Shows a value in a field whole, though it may be longer than the field lets a player
+		 * type: a file can hold a longer text or number than the row allows, and SetText cuts
+		 * text over the field's limit, so a focus merely passing through would save the cut
+		 * text (CommitField finds it changed). The limit is raised for the value and then put
+		 * back, which cuts nothing already there (textedit.md), so the player can shorten such
+		 * a value but not lengthen it. Both count bytes, as MaximumLength does (4.4).
+		 */
+		void SetFieldText(cIGZWinTextEdit* field, std::string const& text, uint32_t maximumLength)
+		{
+			// A value comes from a file of at most 1 MiB, so its length fits a uint32_t; clamped
+			// as well, so the narrowing is always exact
+			uint32_t const textLength = static_cast<uint32_t>(std::min<size_t>(text.size(), UINT32_MAX));
+			field->SetMaximumTextToAllow(std::max(maximumLength, textLength));
+			field->SetText(cRZBaseString(text.c_str()), false);
+			field->SetMaximumTextToAllow(maximumLength);
 		}
 
 		/**
@@ -749,11 +1420,12 @@ namespace optionsapi
 
 		/**
 		 * Whether SC4 Options API knows settings for an entry, which puts it above the list's
-		 * separator (7.3)
+		 * separator (7.3): it has a declaration, even one whose rows all need a newer SC4
+		 * Options API, as its page then says so
 		 */
 		bool HasKnownSettings(ListedMod const& mod)
 		{
-			return HasStoringSettings(mod.entry.page);
+			return mod.hasSettings;
 		}
 
 		/**
@@ -821,8 +1493,10 @@ namespace optionsapi
 				return false;
 
 			default:
+				// The bracket-free words, as a settings page and Accept say a read failure
+				// ("the file is in use, error 32"), so one file's problem reads alike everywhere
 				switchFacts.hasLoaderIni = true;
-				mod.readProblem = DescribeUnreadIni(iniName, DescribeReadFailure(loaderIni));
+				mod.readProblem = DescribeUnreadIni(iniName, DescribeReadFailureInsideBrackets(loaderIni));
 				return false;
 			}
 		}
@@ -839,8 +1513,9 @@ namespace optionsapi
 			if (!mod.entry.hasSwitch)
 			{
 				mod.switchProblem.clear();
+				mod.isSwitchProblemInFile = false;
 				mod.isOnOnlyByComment = false;
-				mod.hasPageProblem = false;
+				mod.hasPageProblem = HasSettingsProblem(mod);
 				mod.canSwitch = false;
 				return;
 			}
@@ -850,14 +1525,18 @@ namespace optionsapi
 			// misread whichever way it goes (6.5). While Pending.ini could not be read, no
 			// switch is saved at all, written now or queued: the unread file may hold a switch
 			// for the same ini, which the next start would write over the player's choice. It
-			// is refused the same way, at the opening rather than at Accept.
+			// is refused the same way, at the opening rather than at Accept. A read that failed
+			// and bytes the editor refuses whole are the file's own problem, which a settings
+			// page with rows in it says too; the rest are about [Admin] or the queue.
 			mod.switchProblem = mod.readProblem;
+			mod.isSwitchProblemInFile = !mod.readProblem.empty();
 			if (mod.switchProblem.empty())
 			{
 				SwitchPlan const plan = PlanSwitch(mod.facts, !mod.entry.isOn);
 				if (plan.write == SwitchWrite::Refused)
 				{
 					mod.switchProblem = DescribeSwitchRefusal(plan.refusal, FileNameOf(mod.dll.loaderIniPath));
+					mod.isSwitchProblemInFile = plan.refusal == SwitchRefusal::Unreadable;
 				}
 				else if (IsQueueReadOnly())
 				{
@@ -880,8 +1559,9 @@ namespace optionsapi
 			}
 
 			// A refused box is greyed as the page's greyed rows are, but one left pending by a
-			// failed Accept can still go back to how it opened
-			mod.hasPageProblem = !mod.switchProblem.empty();
+			// failed Accept can still go back to how it opened. The name is red for the switch's
+			// problem or for one its settings page reports.
+			mod.hasPageProblem = !mod.switchProblem.empty() || HasSettingsProblem(mod);
 			bool const isPending = mod.entry.isOn != mod.entry.wasOnWhenOpened;
 			mod.canSwitch = IsModOptionsSessionStarted() && (mod.switchProblem.empty() || isPending);
 		}
@@ -896,11 +1576,13 @@ namespace optionsapi
 			markFacts.wasOnAtStart = mod.wasOnAtStart;
 			markFacts.isNeededByOthers = !mod.neededReason.empty();
 			markFacts.hasPageProblem = mod.hasPageProblem;
-			markFacts.hasFailedSave = !mod.failure.empty();
+			markFacts.hasFailedSave = HasFailedSave(mod);
 
+			// " *" for any setting that differs from the opening by its row's rules; a flipped
+			// switch shows in the state's words instead
 			for (PageSetting const& setting : mod.entry.page.settings)
 			{
-				markFacts.hasUnsavedEdits = markFacts.hasUnsavedEdits || !IsSameValue(setting, setting.value, setting.openedValue);
+				markFacts.hasUnsavedEdits = markFacts.hasUnsavedEdits || IsSettingChanged(setting);
 			}
 
 			return markFacts;
@@ -911,21 +1593,30 @@ namespace optionsapi
 		{
 			PageSetting setting;
 			setting.kind = SettingKind::Note;
+			setting.role = SettingRole::HostNote;
 			setting.label = text;
 			return setting;
 		}
 
 		/**
-		 * Puts host notes on an entry's page, in order, and the most serious of them in its
-		 * page notice (FindPageNotice). Gives back that severity. Every note stays on the page
-		 * in full, as the notice is one line and may be shortened.
+		 * Puts host notes on an entry's page, in order, in place of the ones there before and in
+		 * front of its settings, and the most serious of them in its page notice
+		 * (FindPageNotice). Gives back that severity. Every note stays on the page in full, as
+		 * the notice is one line and may be shortened. The settings keep the values the player
+		 * gave them, so a page whose notes change with a flipped switch loses no edit.
 		 */
 		NoteSeverity SetPageNotes(ListedMod& mod, std::vector<HostNote> const& notes)
 		{
+			std::vector<PageSetting>& settings = mod.entry.page.settings;
+			settings.erase(settings.begin(), std::find_if_not(settings.begin(), settings.end(), IsHostNote));
+
+			std::vector<PageSetting> noteSettings;
 			for (HostNote const& note : notes)
 			{
-				mod.entry.page.settings.push_back(MakeNoteSetting(note.text));
+				noteSettings.push_back(MakeNoteSetting(note.text));
 			}
+
+			settings.insert(settings.begin(), noteSettings.begin(), noteSettings.end());
 
 			HostNote const* const notice = FindPageNotice(notes);
 			mod.notice = (notice != nullptr) ? notice->text : std::string();
@@ -933,18 +1624,21 @@ namespace optionsapi
 		}
 
 		/**
-		 * Fills a DLL's page, which has no settings until declarations are read
-		 * (docs/mod-options.md 9, step 6): the facts line, and host notes on what its switch
-		 * can do and what this start did with it (6.5 and 7.3), as BuildDllNotes words them.
-		 * The queue is the one the window shows, which says whether a switch waits for the close.
+		 * Puts a DLL's page together (docs/mod-options.md 6.5, 7.3 and 7.4): the facts line, its
+		 * declaration's description, else its path, and host notes in front of its settings,
+		 * first what its settings page says of its files, declaration and build, then what its
+		 * switch can do and what this start did with it, as BuildDllNotes words them. A mod
+		 * without settings has a note for each declaration file beside it that was not used
+		 * (4.6) instead. The queue is the one the window shows, which says whether a switch
+		 * waits for the close. The settings below the notes stay as they are.
 		 */
 		void BuildDllPage(ListedMod& mod, PendingWrites const& queued)
 		{
 			ModPage& page = mod.entry.page;
-			page = ModPage();
 			page.name = mod.entry.name;
 			page.facts = DescribePluginDll(mod.dll);
-			page.description = mod.dll.path;
+			std::string const& declaredDescription = mod.declaration.declaration.description;
+			page.description = (mod.hasSettings && !declaredDescription.empty()) ? declaredDescription : mod.dll.path;
 
 			// A switch queued on is what makes a DLL put in a folder during play run from the
 			// next start; without one, that start only tries it
@@ -953,26 +1647,50 @@ namespace optionsapi
 			DllPageFacts pageFacts;
 			pageFacts.name = mod.dll.displayName;
 			pageFacts.isSessionStarted = IsModOptionsSessionStarted();
+			pageFacts.hasSettings = mod.hasSettings;
 			pageFacts.isOptionsApiCopy = mod.dll.isOptionsApiCopy;
 			pageFacts.isInBothFolders = mod.dll.isInBothFolders;
 			pageFacts.state = ChooseListMark(MakeListMarkFacts(mod)).state;
-			pageFacts.switchProblem = mod.switchProblem;
 			pageFacts.isOnOnlyByComment = mod.isOnOnlyByComment;
 			pageFacts.neededReason = mod.neededReason;
 			pageFacts.isOnAtNextStart = mod.entry.isOn;
 			pageFacts.isQueuedOn = queuedSwitch != nullptr && IsSwitchValueOn(queuedSwitch->value);
 			pageFacts.savedNote = mod.savedNote;
-			pageFacts.failure = mod.failure;
-			SetPageNotes(mod, BuildDllNotes(pageFacts));
+
+			// A problem of the loader ini that holds the mod's settings is said once, by the
+			// settings page's note, whose sentence says the mod cannot be switched here either;
+			// the switch's own sentence for it, and an Accept's failure that repeats it, would
+			// say the same of the same file in other words (docs/mod-options.md 7.4)
+			bool const isSaidBySettings = mod.isSwitchProblemInFile && HasLoaderIniFileProblem(mod);
+			pageFacts.switchProblem = isSaidBySettings ? std::string() : mod.switchProblem;
+			pageFacts.failure = (isSaidBySettings && mod.failure == mod.switchProblem) ? std::string() : mod.failure;
+
+			// What the settings page says of its files, declaration and build first, then what
+			// the switch can do (docs/mod-options.md 7.4's order)
+			std::vector<HostNote> notes = mod.settingsPage.notes;
+			if (!mod.hasSettings)
+			{
+				for (std::string const& unusedNote : mod.declaration.unusedNotes)
+				{
+					notes.push_back({ unusedNote, NoteSeverity::Warning });
+				}
+			}
+
+			std::vector<HostNote> const dllNotes = BuildDllNotes(pageFacts);
+			notes.insert(notes.end(), dllNotes.begin(), dllNotes.end());
+			SetPageNotes(mod, notes);
 		}
 
-		/** How many edits a queue holds, one per key, as the page counts changes. */
-		size_t CountQueuedEdits(PendingWrites const& queued)
+		/**
+		 * How many changes a queue holds, as the page counts them: one per key, and one for a
+		 * file asked to be created without other changes (CountItemChanges).
+		 */
+		size_t CountQueuedChanges(PendingWrites const& queued)
 		{
 			size_t count = 0;
 			for (PendingItem const& item : queued.GetItems())
 			{
-				count += item.edits.size();
+				count += CountItemChanges(item);
 			}
 
 			return count;
@@ -994,6 +1712,11 @@ namespace optionsapi
 			}
 
 			return DescribeQueuedWrite(FileNameOf(item->targetPath), item->source);
+		}
+
+		bool cNothingHeld::IsHeldNow(std::string_view /* targetPath */, PendingEdit const& /* edit */)
+		{
+			return false;
 		}
 
 		void cRuler::SetLabel(cIGZWin* newLabel)
@@ -1197,7 +1920,10 @@ namespace optionsapi
 
 		wasCloseRequested = false;
 		isFilling = false;
+		wasCommitRefused = false;
 		noticeKind = NoticeKind::None;
+		hasSavedLogLevel = false;
+		savedLogLevel.clear();
 		ruler.SetLabel(nullptr);
 
 		cRZAutoRefCount<cIGZWinGen> windowGeneric;
@@ -1247,15 +1973,23 @@ namespace optionsapi
 		LogInfo("Opened the Mod Options window.");
 		manager->DoModalWin(window);
 
+		// Whatever ended the loop, what is still pending was not saved, which the log counts
+		// (docs/mod-options.md 7.5 and 8). An Accept that saved everything leaves nothing
+		// pending, as its pages show the files as it left them; one that failed leaves its
+		// failed rows and switches, which Cancel or Escape then drop.
+		size_t const droppedCount = CountChanges();
+		if (droppedCount > 0)
+		{
+			LogWarn("Mod Options closed without Accept; %s %s dropped.", DescribeChangeCount(droppedCount).c_str(), (droppedCount == 1) ? "was" : "were");
+		}
+		else if (!wasCloseRequested)
+		{
+			LogInfo("Mod Options closed without Accept or Cancel.");
+		}
+
 		// Take the window down whatever ended the loop, outside its own click: the manager puts
 		// off destroying a window while it is busy (0x9DC4AC), as the Graphic Options window
 		// found
-		// Anything else that ended the loop drops the changes, which the log counts
-		if (!wasCloseRequested)
-		{
-			LogWarn("Mod Options closed without Accept or Cancel; %zu changes were dropped.", CountChanges());
-		}
-
 		if (manager->IsWindowValid(window))
 		{
 			manager->DestroyWindow(window);
@@ -1277,6 +2011,9 @@ namespace optionsapi
 		mods.clear();
 		lines.clear();
 		queue = PendingWrites();
+
+		// Our own log level last, once the window and its lines are done (7.5)
+		ApplySavedLogLevel();
 	}
 
 	bool cModOptionsWinProc::DoWinProcMessage(cIGZWin* /* messageWindow */, cGZMessage& message)
@@ -1347,10 +2084,19 @@ namespace optionsapi
 			return true;
 
 		case SLIDER_MOVED:
-		case SLIDER_RELEASED:
 			if (!isFilling)
 			{
 				OnSliderMoved(controlId);
+			}
+
+			return true;
+
+		case SLIDER_RELEASED:
+			// Letting go takes the thumb's last place as a move does, then counts it
+			if (!isFilling)
+			{
+				OnSliderMoved(controlId);
+				OnSliderReleased(controlId);
 			}
 
 			return true;
@@ -1604,22 +2350,96 @@ namespace optionsapi
 		firstPageLine = 0;
 		shownModPath = mods[modIndex].isDll ? mods[modIndex].dll.path : std::string();
 
-		// The page notice holds the most serious of the page's notes, on one line
-		// (docs/mod-options.md 7.5); every note stays below it in full
+		// The page notice holds the most serious of the page's notes, on one line, and the
+		// rest stay below as notes (docs/mod-options.md 7.5)
 		ModPage const& page = mods[modIndex].entry.page;
 		SetText(modName, ruler.Shorten(page.name, MOD_NAME_WIDTH));
 		SetText(facts, ruler.Shorten(page.facts, FACTS_WIDTH));
-		SetText(pageNotice, ruler.Shorten(mods[modIndex].notice, PAGE_NOTICE_WIDTH));
 
-		// Default Settings has nothing to put back on a page without settings
-		defaultSettingsButton->SetFlag(cIGZWin::WinFlag_Enabled, HasStoringSettings(page));
+		// Default Settings has nothing to put back on a page without a row the player can change
+		defaultSettingsButton->SetFlag(cIGZWin::WinFlag_Enabled, CanResetPage(page));
 
 		lines = BuildDisplayLines(page, ruler);
+		ShowPageNotice(page, mods[modIndex].notice);
 
 		ShowList();
 		ShowPage();
 		ShowDescription(nullptr);
 	}
+
+	void cModOptionsWinProc::ShowPageNotice(ModPage const& page, std::string const& pageNoticeText)
+	{
+		// As many of the note's whole sentences as fit the notice's one line go there, and its
+		// note below keeps only the rest, so no sentence shows twice: the note stayed whole
+		// below the notice, one line under the other (seen in game, 2026-12-20). A note whose
+		// first sentence alone does not fit is shortened in the notice with "...", and stays
+		// whole below, the only place it shows in full.
+		size_t noticeLength = 0;
+		for (size_t sentenceEnd = pageNoticeText.find(". "); sentenceEnd != std::string::npos; sentenceEnd = pageNoticeText.find(". ", sentenceEnd + 2))
+		{
+			if (ruler.Shorten(pageNoticeText.substr(0, sentenceEnd + 1), PAGE_NOTICE_WIDTH) != pageNoticeText.substr(0, sentenceEnd + 1))
+			{
+				break;
+			}
+
+			noticeLength = sentenceEnd + 1;
+		}
+
+		if (ruler.Shorten(pageNoticeText, PAGE_NOTICE_WIDTH) == pageNoticeText)
+		{
+			noticeLength = pageNoticeText.size();
+		}
+
+		if (noticeLength == 0)
+		{
+			SetText(pageNotice, ruler.Shorten(pageNoticeText, PAGE_NOTICE_WIDTH));
+			return;
+		}
+
+		SetText(pageNotice, pageNoticeText.substr(0, noticeLength));
+
+		// The note the notice came from, by its text: its lines give way to the sentences
+		// the notice left, wrapped as a note is, in the same place
+		for (size_t noteIndex = 0; noteIndex < page.settings.size(); ++noteIndex)
+		{
+			PageSetting const& note = page.settings[noteIndex];
+			if (!IsHostNote(note) || note.label != pageNoticeText)
+			{
+				continue;
+			}
+
+			// The rest starts after the space that ended the notice's last sentence
+			std::string const rest = (noticeLength < pageNoticeText.size()) ? pageNoticeText.substr(noticeLength + 1) : std::string();
+			std::vector<DisplayLine> keptLines;
+			bool hasPlacedRest = false;
+			for (DisplayLine const& line : lines)
+			{
+				if (line.setting != noteIndex)
+				{
+					keptLines.push_back(line);
+					continue;
+				}
+
+				if (hasPlacedRest)
+				{
+					continue;
+				}
+
+				hasPlacedRest = true;
+				if (!rest.empty())
+				{
+					for (std::string const& restLine : ruler.Wrap(rest))
+					{
+						keptLines.push_back({ LineKind::NoteLine, noteIndex, 0, restLine });
+					}
+				}
+			}
+
+			lines = std::move(keptLines);
+			return;
+		}
+	}
+
 
 	void cModOptionsWinProc::ShowPage(void)
 	{
@@ -1696,17 +2516,26 @@ namespace optionsapi
 		parts[static_cast<uint32_t>(PagePart::HoverZone)]->ShowWindow();
 		ShowMarker(row, setting);
 
+		// A read-only or greyed row shows its value with its controls disabled, as the list
+		// greys a switch it cannot save; the pooled controls may have been disabled for another
+		// row, so every control shown is set. The hover zone stays on, so the description can
+		// still say why (docs/mod-options.md 7.4).
+		bool const isEditable = IsSettingEditable(setting);
 		switch (line->kind)
 		{
 		case LineKind::Checkbox:
 			SetTicked(checkbox, IsCheckboxOn(setting));
+			checkbox->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
 			checkbox->ShowWindow();
 			break;
 
 		case LineKind::RadioOption:
 		{
+			// Compared by the row's rules, so a MatchCase row and the "Other: <value>" entry of
+			// a value the row does not list are ticked as the row reads them
 			ChoiceItem const& item = setting.items[line->item];
-			SetTicked(radio, _stricmp(item.value.c_str(), setting.value.c_str()) == 0);
+			SetTicked(radio, IsSameValue(setting, item.value, setting.value));
+			radio->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
 			radio->ShowWindow();
 			SetText(sideText, ruler.Shorten(item.label, PAGE_SIDE_TEXT_WIDTH));
 			sideText->ShowWindow();
@@ -1717,6 +2546,7 @@ namespace optionsapi
 		{
 			ChoiceItem const& item = setting.items[line->item];
 			SetTicked(checkbox, HasFlag(setting, item.value));
+			checkbox->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
 			checkbox->ShowWindow();
 			SetText(sideText, ruler.Shorten(item.label, PAGE_SIDE_TEXT_WIDTH));
 			sideText->ShowWindow();
@@ -1735,12 +2565,14 @@ namespace optionsapi
 			cRZAutoRefCount<cIGZWinCombo> combo;
 			if (dropdown->QueryInterface(GZIID_cIGZWinCombo, combo.AsPPVoid()))
 			{
+				// The chosen entry by the row's rules, as for radio buttons. The items are at
+				// most 64 options and an "Other" entry (4.4), so each index fits an int32_t.
 				combo->RemoveAllStrings();
 				int32_t chosen = -1;
 				for (size_t index = 0; index < setting.items.size(); ++index)
 				{
 					combo->InsertString(cRZBaseString(DropdownText(setting.items[index].label).c_str()), static_cast<int32_t>(index));
-					if (_stricmp(setting.items[index].value.c_str(), setting.value.c_str()) == 0)
+					if (chosen < 0 && IsSameValue(setting, setting.items[index].value, setting.value))
 					{
 						chosen = static_cast<int32_t>(index);
 					}
@@ -1758,6 +2590,7 @@ namespace optionsapi
 				combo->SetSelection(chosen, false);
 			}
 
+			dropdown->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
 			dropdown->ShowWindow();
 			if (!isNamedNumber)
 			{
@@ -1768,8 +2601,8 @@ namespace optionsapi
 			bool const isNumber = !IsNamedValue(setting);
 			field->SetArea(FIELD_RIGHT - fieldWidth, top + 2, FIELD_RIGHT, top + 21);
 			arrows->SetArea(ARROWS_LEFT, top + 3, ARROWS_RIGHT, top + 21);
-			field->SetFlag(cIGZWin::WinFlag_Enabled, isNumber);
-			arrows->SetFlag(cIGZWin::WinFlag_Enabled, isNumber);
+			field->SetFlag(cIGZWin::WinFlag_Enabled, isEditable && isNumber);
+			arrows->SetFlag(cIGZWin::WinFlag_Enabled, isEditable && isNumber);
 		}
 			[[fallthrough]];
 
@@ -1794,6 +2627,7 @@ namespace optionsapi
 					sliderControl->SetValue(ToControlSteps(stepIndex));
 				}
 
+				slider->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
 				slider->ShowWindow();
 				field->SetArea(FIELD_RIGHT - fieldWidth, top + 2, FIELD_RIGHT, top + 21);
 				arrows->SetArea(ARROWS_LEFT, top + 3, ARROWS_RIGHT, top + 21);
@@ -1806,15 +2640,15 @@ namespace optionsapi
 
 			if (line->kind != LineKind::NamedNumber)
 			{
-				field->SetFlag(cIGZWin::WinFlag_Enabled, true);
-				arrows->SetFlag(cIGZWin::WinFlag_Enabled, true);
+				field->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
+				arrows->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
 			}
 
+			// Whole, though a file may hold a longer number than the field takes typed
 			cRZAutoRefCount<cIGZWinTextEdit> fieldControl;
 			if (field->QueryInterface(GZIID_cIGZWinTextEdit, fieldControl.AsPPVoid()))
 			{
-				fieldControl->SetMaximumTextToAllow(NUMBER_FIELD_MAXIMUM_LENGTH);
-				fieldControl->SetText(cRZBaseString(IsNamedValue(setting) ? "" : setting.value.c_str()), false);
+				SetFieldText(fieldControl, IsNamedValue(setting) ? std::string() : setting.value, NUMBER_FIELD_MAXIMUM_LENGTH);
 			}
 
 			cRZAutoRefCount<cIGZWinSpinner> arrowsControl;
@@ -1833,18 +2667,25 @@ namespace optionsapi
 		case LineKind::Text:
 		{
 			field->SetArea(PAGE_CONTROL_LEFT, top + 2, PAGE_CONTROL_RIGHT, top + 21);
-			field->SetFlag(cIGZWin::WinFlag_Enabled, true);
-			// The limit first: text over it would be cut as it is shown, then saved cut
+			field->SetFlag(cIGZWin::WinFlag_Enabled, isEditable);
+
+			// The row's own limit for typing, but the value whole: a file may hold a text longer
+			// than MaximumLength, which cut as it is shown would be saved cut (SetFieldText)
 			cRZAutoRefCount<cIGZWinTextEdit> fieldControl;
 			if (field->QueryInterface(GZIID_cIGZWinTextEdit, fieldControl.AsPPVoid()))
 			{
-				fieldControl->SetMaximumTextToAllow(setting.maximumLength);
-				fieldControl->SetText(cRZBaseString(setting.value.c_str()), false);
+				SetFieldText(fieldControl, setting.value, setting.maximumLength);
 			}
 
 			field->ShowWindow();
 			break;
 		}
+
+		case LineKind::LabelOnly:
+			// A row that needs a newer SC4 Options API shows its label, its "!" and, under the
+			// pointer, why it cannot be changed; its kind's fields were never read, so it gets
+			// no control (docs/mod-options.md 4.6)
+			break;
 
 		default:
 			break;
@@ -1891,38 +2732,55 @@ namespace optionsapi
 			return;
 		}
 
-		// When the change takes effect always shows; the description is cut at a word, with
-		// an ellipsis, when the box would overflow (docs/mod-options.md 7.5)
+		// The status lines lead and the line saying where the value lives ends the text, both
+		// always shown; only the description between them is cut at a word, with an ellipsis,
+		// when the box would overflow (docs/mod-options.md 7.5, G22)
 		describedSetting = setting;
+		ModPage const& page = mods[selectedMod].entry.page;
 		std::string status;
 		std::string body;
+		std::string ending;
 		if (setting == nullptr)
 		{
-			body = mods[selectedMod].entry.page.description;
+			// Over no row: the mod's description, then the rows that wait for the next start
+			body = page.description;
+			ending = DescribeWaitingSettings(page.settings);
 		}
 		else
 		{
-			// A change that applies at once needs no word (docs/mod-options.md 2.4). A label
-			// shortened in its row leads in full.
+			// A label shortened in its row leads in full
 			std::string const label = LabelText(*setting);
 			int32_t const labelWidth = PAGE_LABEL_WIDTH - PAGE_INDENT_STEP * static_cast<int32_t>(setting->indent);
 			if (ruler.Shorten(label, labelWidth) != label)
 			{
-				status = label;
+				AppendLine(status, label);
 			}
 
-			if (setting->isNextStart)
+			// When a change takes effect, which a Now row without a note leaves empty (2.4),
+			// then why the row cannot be changed and what the file held. A note on the file's
+			// value says what stays until the player changes it, so it goes once they have,
+			// as the row then shows their value instead.
+			AppendLine(status, setting->effectText);
+			AppendLine(status, setting->greyedReason);
+			AppendLine(status, setting->readOnlyReason);
+			if (!IsSettingChanged(*setting))
 			{
-				status = status.empty() ? std::string("Takes effect at the next start.") : status + "\nTakes effect at the next start.";
+				AppendLine(status, setting->valueNote);
 			}
 
+			AppendLine(status, setting->failure);
 			body = setting->description;
+			ending = setting->placeText;
 		}
 
 		int32_t const maximumHeight = DESCRIPTION_BOTTOM - DESCRIPTION_TOP;
-		std::string shown = status.empty() ? body : (body.empty() ? status : status + "\n" + body);
+		std::string shownBody = body;
 		for (;;)
 		{
+			std::string shown = status;
+			AppendLine(shown, shownBody);
+			AppendLine(shown, ending);
+
 			description->SetArea(DESCRIPTION_LEFT, DESCRIPTION_TOP, DESCRIPTION_RIGHT, DESCRIPTION_BOTTOM);
 			SetText(description, shown);
 			descriptionText->FitWindowToText(false, false);
@@ -1931,10 +2789,10 @@ namespace optionsapi
 				break;
 			}
 
-			// One word less, and the ellipsis
-			size_t const lastSpace = body.find_last_of(' ');
+			// One word less, and the ellipsis. A paragraph's line break ends a word too.
+			size_t const lastSpace = body.find_last_of(" \n");
 			body = (lastSpace == std::string::npos) ? std::string() : body.substr(0, lastSpace);
-			shown = (status.empty() ? std::string() : status + "\n") + body + "...";
+			shownBody = body + ELLIPSIS;
 		}
 
 		description->SetArea(DESCRIPTION_LEFT, DESCRIPTION_TOP, DESCRIPTION_RIGHT, DESCRIPTION_BOTTOM);
@@ -1943,26 +2801,60 @@ namespace optionsapi
 	void cModOptionsWinProc::ShowMarker(uint32_t row, PageSetting const& setting)
 	{
 		cIGZWin* const marker = pageParts[row][static_cast<uint32_t>(PagePart::Marker)];
-		if (setting.isNextStart && !IsSameValue(setting, setting.value, setting.openedValue))
+		char const* text = nullptr;
+		if (!setting.readOnlyReason.empty() || !setting.failure.empty())
 		{
-			SetText(marker, "*");
-			marker->ShowWindow();
+			text = PROBLEM_MARKER;
 		}
-		else
+		else if (IsWaitingForNextStart(setting))
+		{
+			text = WAITING_MARKER;
+		}
+
+		if (text == nullptr)
 		{
 			marker->HideWindow();
+			return;
 		}
+
+		SetText(marker, text);
+		marker->ShowWindow();
+	}
+
+	void cModOptionsWinProc::ShowChangedPage(void)
+	{
+		// A row back to how it opened has nothing left that failed: an earlier Accept's reason
+		// was about a value it no longer holds
+		std::vector<PageSetting>& settings = mods[selectedMod].entry.page.settings;
+		for (PageSetting& setting : settings)
+		{
+			if (!IsSettingChanged(setting))
+			{
+				setting.failure.clear();
+			}
+		}
+
+		// A checkbox or choice may be another row's condition (2.5), so the greying is worked
+		// out again before any row is shown. The rows only change values, never their lines,
+		// so the display lines and the described row stay valid.
+		RefreshGreyedSettings(settings);
+		ShowPage();
+		ShowList();
+		defaultSettingsButton->SetFlag(cIGZWin::WinFlag_Enabled, CanResetPage(mods[selectedMod].entry.page));
+		ShowDescription(describedSetting);
 	}
 
 	size_t cModOptionsWinProc::CountChanges(void) const
 	{
+		// A switch flipped counts once, and each row whose value differs by its row's rules,
+		// the host "Create X.ini" row when its tick differs from the opening, either way
 		size_t count = 0;
 		for (ListedMod const& mod : mods)
 		{
 			count += (mod.entry.isOn != mod.entry.wasOnWhenOpened) ? 1 : 0;
 			for (PageSetting const& setting : mod.entry.page.settings)
 			{
-				count += IsSameValue(setting, setting.value, setting.openedValue) ? 0 : 1;
+				count += IsSettingChanged(setting) ? 1 : 0;
 			}
 		}
 
@@ -2054,8 +2946,9 @@ namespace optionsapi
 			return;
 		}
 
-		// A setting's checkbox, radio button or flag. They do not toggle themselves: the
-		// setting changes and its row shows it.
+		// A setting's checkbox, radio button or flag, the host "Create X.ini" row toggling as a
+		// checkbox does. They do not toggle themselves: the setting changes and its row shows
+		// it.
 		if (!FindPagePlace(controlId, place))
 		{
 			return;
@@ -2069,6 +2962,15 @@ namespace optionsapi
 		}
 
 		FocusWindow();
+
+		// A read-only or greyed row takes no change: its controls are disabled, so this is only
+		// a guard, and the row is drawn again in case the game drew the click
+		if (!IsSettingEditable(*setting))
+		{
+			ShowPageRow(place.row);
+			return;
+		}
+
 		if (line->kind == LineKind::Checkbox)
 		{
 			setting->value = IsCheckboxOn(*setting) ? setting->offWord : setting->onWord;
@@ -2086,8 +2988,9 @@ namespace optionsapi
 			return;
 		}
 
-		// A radio button's change shows on every option's row
-		ShowPage();
+		// A radio button's change shows on every option's row, and a condition's on the rows
+		// it greys
+		ShowChangedPage();
 	}
 
 	void cModOptionsWinProc::OnHover(uint32_t controlId, bool isOver)
@@ -2154,6 +3057,14 @@ namespace optionsapi
 			return;
 		}
 
+		// A read-only or greyed row's slider is disabled, so this is only a guard: the thumb
+		// goes back to the row's own value
+		if (!IsSettingEditable(*setting))
+		{
+			PutBack(controlId);
+			return;
+		}
+
 		setting->value = FormatScaledNumber(setting->minimum + static_cast<int64_t>(slider->GetValue()) * setting->step, setting->decimals);
 
 		isFilling = true;
@@ -2175,6 +3086,25 @@ namespace optionsapi
 		isFilling = false;
 	}
 
+	void cModOptionsWinProc::OnSliderReleased(uint32_t controlId)
+	{
+		// Only a setting's slider counts here, and nothing while the notice box shows, where
+		// the move already put the thumb back
+		PoolPlace place = {};
+		if (IsNoticeShown() || !FindPagePlace(controlId, place) || place.part != static_cast<uint32_t>(PagePart::Slider))
+		{
+			return;
+		}
+
+		PageSetting const* const setting = SettingOfRow(place.row);
+		if (setting == nullptr || !IsSettingEditable(*setting))
+		{
+			return;
+		}
+
+		ShowChangedPage();
+	}
+
 	void cModOptionsWinProc::OnDropdownChanged(uint32_t controlId)
 	{
 		// Nothing changes under the notice box: the row shows the setting's own value again
@@ -2193,6 +3123,14 @@ namespace optionsapi
 			return;
 		}
 
+		// A read-only or greyed row's dropdown is disabled, so this is only a guard: the row
+		// shows its own value again
+		if (!IsSettingEditable(*setting))
+		{
+			ShowPageRow(place.row);
+			return;
+		}
+
 		// A choice's option, a named number's name, or "Number" after the names, which keeps
 		// the number the setting had or starts from its minimum
 		int32_t const chosen = combo->GetSelection();
@@ -2205,7 +3143,8 @@ namespace optionsapi
 			setting->value = FormatScaledNumber(setting->minimum, setting->decimals);
 		}
 
-		ShowPageRow(place.row);
+		// A choice may be another row's condition, so the whole page follows
+		ShowChangedPage();
 	}
 
 	void cModOptionsWinProc::OnArrowsChanged(uint32_t controlId, int32_t stepIndex)
@@ -2225,9 +3164,18 @@ namespace optionsapi
 			return;
 		}
 
+		// A read-only or greyed row's arrows are disabled, so this is only a guard: they show
+		// the row's own step again and give the focus back
+		if (!IsSettingEditable(*setting))
+		{
+			ShowPageRow(place.row);
+			FocusWindow();
+			return;
+		}
+
 		int64_t const index = std::min<int64_t>(std::max<int64_t>(stepIndex, 0), CountSteps(*setting));
 		setting->value = FormatScaledNumber(setting->minimum + index * setting->step, setting->decimals);
-		ShowPageRow(place.row);
+		ShowChangedPage();
 
 		// The arrows give the focus back, so Enter and Space never reach them
 		FocusWindow();
@@ -2251,18 +3199,38 @@ namespace optionsapi
 			return;
 		}
 
+		// A read-only or greyed row's field is disabled, so this is only a guard: it shows the
+		// row's own value again
+		if (!IsSettingEditable(*setting))
+		{
+			ShowPageRow(place.row);
+			return;
+		}
+
 		cRZBaseString typed;
 		field->GetText(typed);
 		std::string const text = typed.ToChar();
 
-		// A refused value puts the setting's own back, with the reason where the description goes
+		// The text the row put there, untouched, is no change. A value the row shows as the
+		// file holds it, beyond the range or more precise than the row (4.5), would otherwise
+		// be clamped or rounded by the focus merely passing through the field.
+		if (text == setting->value)
+		{
+			ShowPageRow(place.row);
+			return;
+		}
+
+		// A refused value puts the setting's own back, with the reason where the description
+		// goes. A text is checked by the row's rules: its length, the characters an ini line
+		// cannot keep at its ends, and plain ASCII for a file without UTF-8 (6.2 rule 4, 7.4).
 		std::string refusal;
 		if (setting->kind == SettingKind::Text)
 		{
-			refusal = RefuseText(text);
-			if (refusal.empty())
+			std::string value;
+			if (CheckTypedText(*setting, text, value, refusal))
 			{
-				setting->value = text;
+				setting->value = value;
+				refusal.clear();
 			}
 		}
 		else if (setting->kind == SettingKind::Number && !IsNamedValue(*setting))
@@ -2282,11 +3250,15 @@ namespace optionsapi
 			}
 		}
 
-		ShowPageRow(place.row);
+		// The page follows the value, or shows the row's own again after a refusal, whose
+		// sentence then takes the description's place until the pointer moves on. Accept
+		// learns of the refusal from the flag and stays open, so the sentence is read.
+		ShowChangedPage();
 		if (!refusal.empty())
 		{
 			SetText(description, refusal);
 			describedSetting = nullptr;
+			wasCommitRefused = true;
 		}
 	}
 
@@ -2366,8 +3338,9 @@ namespace optionsapi
 		mods.clear();
 
 		// The session's queue as this opening shows it: edits back to what their files hold
-		// now are dropped, in memory only, so the next Accept that saves the queue saves them
-		// gone (docs/mod-options.md 6.3)
+		// now are dropped, and the items a mod's rows name are put under those rows' rules as
+		// its page is built (BuildSettings), in memory only, so the next Accept that saves the
+		// queue saves them so (docs/mod-options.md 6.3)
 		bool const isStarted = IsModOptionsSessionStarted();
 		queue = PendingWrites();
 		if (isStarted)
@@ -2377,11 +3350,34 @@ namespace optionsapi
 			queue.Prune(diskState);
 		}
 
-		// SC4 Options API's own entry first, without a switch
+		// SC4 Options API's own entry first, without a switch, with its log setting in
+		// SC4OptionsAPI.ini beside our DLL, which runs (docs/mod-options.md 6.4). Its LogLevel
+		// row is Now only when the log was opened at this start, as opening it later would
+		// empty it. Without our own DLL's path the file's place is unknown, and a path
+		// without a folder would land wherever the game's current folder is, so the page then
+		// has no setting.
 		ListedMod optionsApi;
 		optionsApi.entry.name = OPTIONS_API_ENTRY_NAME;
 		optionsApi.entry.hasSwitch = false;
-		mods.push_back(optionsApi);
+		optionsApi.dll.path = FindOwnDllPath();
+		optionsApi.dll.displayName = OPTIONS_API_PAGE_NAME;
+		optionsApi.dll.isLoaded = true;
+		if (!optionsApi.dll.path.empty())
+		{
+			optionsApi.declaration = FindOptionsApiDeclaration(IsLogOpen());
+			optionsApi.hasSettings = optionsApi.declaration.origin != DeclarationOrigin::None;
+		}
+		else
+		{
+			LogWarn("Mod Options could not find SC4 Options API's own DLL, so its page has no log setting.");
+		}
+
+		if (optionsApi.hasSettings)
+		{
+			BuildSettings(optionsApi);
+		}
+
+		mods.push_back(std::move(optionsApi));
 
 		// The session's folders, or, when it could not start, asked for again now, so the list
 		// still shows every DLL with its checkbox greyed
@@ -2414,13 +3410,156 @@ namespace optionsapi
 
 		BuildOptionsApiPage();
 
-		// Mods SC4 Options API knows settings for come first, each group by name as the scan
-		// ordered it, the separator between them (7.3); Options API, entry 0, stays at the top.
-		// The partition's point lies within the vector, so its distance from the start is not
-		// negative and fits a size_t.
+		// Mods SC4 Options API knows settings for come first, the separator between them and
+		// the rest (7.3); Options API, entry 0, stays at the top. Each group is sorted again by
+		// the names shown, as a declaration's Name may differ from the DLL's file name the scan
+		// sorted by; the sort is stable, so the same name in both folders keeps the game's copy
+		// first. The partition's point lies within the vector, so its distance from the start
+		// is not negative and fits a size_t.
 		std::vector<ListedMod>::iterator const firstWithout = std::stable_partition(mods.begin() + 1, mods.end(), HasKnownSettings);
-		listRows = ListRows(mods.size(), static_cast<size_t>(firstWithout - mods.begin()));
-		LogInfo("Mod Options lists %zu DLLs; the queue holds %s.", mods.size() - 1, DescribeChangeCount(CountQueuedEdits(queue)).c_str());
+		std::stable_sort(mods.begin() + 1, firstWithout, IsModListedBefore);
+		std::stable_sort(firstWithout, mods.end(), IsModListedBefore);
+		size_t const firstWithoutIndex = static_cast<size_t>(firstWithout - mods.begin());
+		listRows = ListRows(mods.size(), firstWithoutIndex);
+		LogInfo("Mod Options lists %zu DLLs, %zu with settings; the queue holds %s.", mods.size() - 1, firstWithoutIndex - 1, DescribeChangeCount(CountQueuedChanges(queue)).c_str());
+	}
+
+	void cModOptionsWinProc::BuildSettings(ListedMod& mod)
+	{
+		// The files as they are now, each with sc4pac's copy (ModRegistry.h), and the queue's
+		// items for them under the rules of the rows they name, before the page reads them
+		mod.files = ReadSettingsFiles(mod.declaration.declaration, mod.dll.path);
+		AlignQueuedItems(mod);
+
+		// The rows move to the entry's page, where the player changes them; the settings page
+		// keeps its notes and whether it has a problem. The caller puts the host notes in front.
+		mod.settingsPage = BuildSettingsPage(MakeSettingsInput(mod, mod.files));
+		mod.entry.page.settings = std::move(mod.settingsPage.settings);
+		mod.settingsPage.settings.clear();
+	}
+
+	SettingsPageInput cModOptionsWinProc::MakeSettingsInput(ListedMod const& mod, std::vector<SettingsFileFacts> const& files) const
+	{
+		// The mod's name as its sentences say it, the declaration and what it left out, the
+		// build, whether the DLL runs and the queue can be saved, the files, the queue's items
+		// for them and the values the session started with (SettingsPage.h)
+		SettingsPageInput input;
+		input.modName = mod.dll.displayName;
+		input.declaration = mod.declaration.declaration;
+		input.declarationFileName = mod.declaration.sourceName;
+		input.rowsLeftOut = mod.declaration.rowsLeftOut;
+		input.unusedDeclarationNotes = mod.declaration.unusedNotes;
+		input.isKnownBuild = mod.declaration.isKnownBuild;
+		input.versionText = DescribeVersion(mod.dll);
+		input.isDllRunning = mod.dll.isLoaded;
+		input.isSessionStarted = IsModOptionsSessionStarted();
+		input.isQueueReadOnly = IsQueueReadOnly();
+		input.files = files;
+		input.runningValues = GetRunningValues().Find(mod.dll.path);
+		for (SettingsFileFacts const& file : files)
+		{
+			PendingItem const* const item = FindQueuedItem(file.path);
+			if (item != nullptr)
+			{
+				input.queuedItems.push_back(*item);
+			}
+		}
+
+		return input;
+	}
+
+	void cModOptionsWinProc::AlignQueuedItems(ListedMod const& mod)
+	{
+		// The re-keyed item merged over the queued one puts each edit in place of its old
+		// spelling, the same key ignoring case, and keeps every one (cNothingHeld): only the
+		// rules change, never what the close writes or whether it writes it
+		cNothingHeld nothingHeld;
+		for (SettingsFileFacts const& file : mod.files)
+		{
+			PendingItem const* const queuedItem = FindQueuedItem(file.path);
+			if (queuedItem == nullptr)
+			{
+				continue;
+			}
+
+			PendingItem aligned = *queuedItem;
+			if (!AlignQueuedEdits(aligned, mod.declaration.declaration))
+			{
+				continue;
+			}
+
+			// Only this opening's queue changes; the next Accept saves it, as it does the
+			// opening's pruning, since it then differs from Pending.ini
+			if (!queue.Add(aligned, nothingHeld))
+			{
+				LogWarn("Mod Options could not put the changes waiting for %s under the rules of its settings, as Pending.ini cannot hold them; its page may not show them.", file.path.c_str());
+				continue;
+			}
+
+			LogInfo("Mod Options put the changes waiting for %s under the rules of its settings, which changed since they were queued; the next Accept saves them so.", file.path.c_str());
+		}
+	}
+
+	void cModOptionsWinProc::RefreshReadOnlyChanges(ListedMod& mod)
+	{
+		std::vector<PageSetting>& settings = mod.entry.page.settings;
+		if (!mod.hasSettings || std::none_of(settings.begin(), settings.end(), IsReadOnlyChange))
+		{
+			return;
+		}
+
+		// The files as they are now, and the page they give, with the queue this opening shows
+		std::vector<SettingsFileFacts> const filesNow = ReadSettingsFiles(mod.declaration.declaration, mod.dll.path);
+		SettingsPage const pageNow = BuildSettingsPage(MakeSettingsInput(mod, filesNow));
+
+		// Each such row as it reads now, with the player's value and the last Accept's reason
+		// on it, the reason cleared by the caller; its file as read now, so the save compares
+		// the file with what this row now opened with. The page's other rows, and the files
+		// only they use, stay as the player saw them, and so does the number of rows, so the
+		// display lines and the described row stay valid.
+		for (PageSetting& setting : settings)
+		{
+			PageSetting const* const rowNow = IsReadOnlyChange(setting) ? FindSameRow(pageNow.settings, setting.role, setting.id) : nullptr;
+			if (rowNow == nullptr)
+			{
+				continue;
+			}
+
+			std::string value = std::move(setting.value);
+			std::string failure = std::move(setting.failure);
+			setting = *rowNow;
+			setting.value = std::move(value);
+			setting.failure = std::move(failure);
+
+			SettingsFileFacts const* const fileNow = FindFileFacts(filesNow, setting.filePath);
+			if (fileNow == nullptr)
+			{
+				continue;
+			}
+
+			for (SettingsFileFacts& file : mod.files)
+			{
+				if (IsSamePathText(file.path, fileNow->path))
+				{
+					file = *fileNow;
+				}
+			}
+		}
+
+		// A row's value may be another row's condition, and its row may read differently now
+		RefreshGreyedSettings(settings);
+	}
+
+	void cModOptionsWinProc::RebuildSettings(ListedMod& mod)
+	{
+		// What failed keeps the player's value and says why; everything else shows the files
+		// as this Accept left them, with the queue it saved laid over (7.5)
+		std::vector<FailedRow> const failedRows = CollectFailedRows(mod.entry.page.settings);
+		BuildSettings(mod);
+		RestoreFailedRows(mod.entry.page.settings, failedRows);
+
+		// A kept value may be another row's condition, so the greying follows it
+		RefreshGreyedSettings(mod.entry.page.settings);
 	}
 
 	ListedMod cModOptionsWinProc::MakeDllEntry(PluginDll const& dll)
@@ -2429,9 +3568,24 @@ namespace optionsapi
 		mod.isDll = true;
 		mod.dll = dll;
 
-		// Named as the scan names it until a declaration gives a name, with its folder when
-		// the same file is in both, so the two entries differ (6.5)
-		mod.entry.name = dll.displayName;
+		// Its declaration: a file beside it, else SC4 Options API's built-in entry (2.1).
+		// Another copy of SC4 Options API gets none, as its page only asks to keep one copy:
+		// two copies would change the same SC4OptionsAPI.ini.
+		if (!dll.isOptionsApiCopy && FindModDeclaration(dll, mod.declaration))
+		{
+			mod.hasSettings = mod.declaration.origin != DeclarationOrigin::None;
+		}
+
+		// A declaration's Name replaces the name the scan gave, in the list, on the page and
+		// in every sentence (4.3), with its folder when the same file is in both, so the two
+		// entries differ (6.5)
+		std::string const& declaredName = mod.declaration.declaration.name;
+		if (mod.hasSettings && !declaredName.empty())
+		{
+			mod.dll.displayName = declaredName;
+		}
+
+		mod.entry.name = mod.dll.displayName;
 		if (dll.isInBothFolders)
 		{
 			mod.entry.name.append((dll.folder == PluginFolder::Game) ? " (game folder)" : " (your folder)");
@@ -2443,7 +3597,14 @@ namespace optionsapi
 		// switch. Its page asks the player to keep one copy instead.
 		mod.entry.hasSwitch = !dll.isOptionsApiCopy;
 
-		if (!FindNeededByReason(dll.fileName, mod.neededReason))
+		// Why other mods need it: its declaration's NeededBy, else SC4 Options API's own list
+		// (6.5)
+		std::string const& neededBy = mod.declaration.declaration.neededBy;
+		if (mod.hasSettings && !neededBy.empty())
+		{
+			mod.neededReason = neededBy;
+		}
+		else if (!FindNeededByReason(dll.fileName, mod.neededReason))
 		{
 			mod.neededReason.clear();
 		}
@@ -2476,6 +3637,13 @@ namespace optionsapi
 
 		mod.entry.wasOnWhenOpened = mod.entry.isOn;
 		mod.wasOnAtStart = (starting != nullptr) ? starting->wasEnabled : mod.entry.isOn;
+
+		// Its settings before its switch is checked, as a problem their page reports turns the
+		// name red as the switch's own does
+		if (mod.hasSettings)
+		{
+			BuildSettings(mod);
+		}
 
 		CheckSwitch(mod);
 		if (!mod.switchProblem.empty())
@@ -2515,20 +3683,28 @@ namespace optionsapi
 	{
 		ListedMod& mod = mods.front();
 		ModPage& page = mod.entry.page;
-		page = ModPage();
 		page.name = OPTIONS_API_PAGE_NAME;
 		page.description = OPTIONS_API_DESCRIPTION;
 
 		// Its folders, what waits for the close and what the start did, as BuildOptionsApiNotes
-		// words them; the page is red when any of it is an error
+		// words them, then what its settings page says of SC4OptionsAPI.ini and where the last
+		// Accept's write of it went; the page is red when any of it is an error, or its
+		// settings page has a problem. The log setting stays below the notes.
 		OptionsApiPageFacts pageFacts;
 		pageFacts.isSessionStarted = IsModOptionsSessionStarted();
 		pageFacts.hasFolders = hasFolders;
 		pageFacts.gameFolder = folders.game;
 		pageFacts.userFolder = folders.user;
 		pageFacts.isSameFolder = folders.isSameFolder;
-		pageFacts.waitingChanges = CountQueuedEdits(queue);
-		mod.hasPageProblem = SetPageNotes(mod, BuildOptionsApiNotes(pageFacts, GetStartReport())) == NoteSeverity::Error;
+		pageFacts.waitingChanges = CountQueuedChanges(queue);
+		std::vector<HostNote> notes = BuildOptionsApiNotes(pageFacts, GetStartReport());
+		notes.insert(notes.end(), mod.settingsPage.notes.begin(), mod.settingsPage.notes.end());
+		if (!mod.savedNote.empty())
+		{
+			notes.push_back({ mod.savedNote, NoteSeverity::Information });
+		}
+
+		mod.hasPageProblem = SetPageNotes(mod, notes) == NoteSeverity::Error || HasSettingsProblem(mod);
 	}
 
 	void cModOptionsWinProc::OnSwitchClicked(size_t modIndex)
@@ -2558,6 +3734,16 @@ namespace optionsapi
 
 	void cModOptionsWinProc::FlipSwitch(size_t modIndex)
 	{
+		// A field being typed in counts before the page changes. BuildDllPage then puts the
+		// host notes in front of the rows again, which moves them, maybe in memory too, so on
+		// the shown page the display lines and the described row are stale until SelectMod
+		// below builds them again: nothing may read them meanwhile.
+		FocusWindow();
+		if (modIndex == selectedMod)
+		{
+			describedSetting = nullptr;
+		}
+
 		ListedMod& mod = mods[modIndex];
 		mod.entry.isOn = !mod.entry.isOn;
 
@@ -2667,9 +3853,19 @@ namespace optionsapi
 
 	void cModOptionsWinProc::Accept(void)
 	{
+		// A field being typed in counts first (docs/mod-options.md 7.5). Text it refuses puts
+		// the row's own value back and its reason in the description, which closing now would
+		// take away with the window: the player would believe the typed value saved. So the
+		// window stays open with nothing saved, and the next Accept saves everything.
+		wasCommitRefused = false;
 		FocusWindow();
+		if (wasCommitRefused)
+		{
+			LogInfo("Mod Options did not accept yet: the value typed in a field was refused, which its description says.");
+			return;
+		}
 
-		// Without a session SC4 Options API can save nothing, and every box was greyed
+		// Without a session SC4 Options API can save nothing, and every box and row was greyed
 		if (!IsModOptionsSessionStarted())
 		{
 			LogInfo("Mod Options accepted; nothing could be saved without a Mod Options session.");
@@ -2677,47 +3873,44 @@ namespace optionsapi
 			return;
 		}
 
-		// Each switch that differs from the opening is written now, queued or refused
-		// (docs/mod-options.md 6.5), the queued ones merged into a copy of the queue that is
-		// saved once, so a queue that cannot be saved refuses them all together
-		PendingWrites candidate = queue;
-		DiskFileState diskState;
+		// The mods with anything to save, kept for drawing their pages again afterwards, since
+		// a saved switch no longer differs from how its mod opened
 		std::vector<size_t> changedMods;
-		std::vector<size_t> queuedMods;
-		std::vector<size_t> mergedMods;
-		size_t writtenCount = 0;
 		for (size_t index = 0; index < mods.size(); ++index)
 		{
-			ListedMod& mod = mods[index];
-			if (!mod.isDll || mod.entry.isOn == mod.entry.wasOnWhenOpened)
+			if (HasChanges(mods[index]))
 			{
-				continue;
-			}
-
-			changedMods.push_back(index);
-			mod.failure.clear();
-			mod.savedNote.clear();
-			SwitchSave const save = SaveSwitch(mod, candidate, diskState);
-			if (save == SwitchSave::Written || save == SwitchSave::WrittenOverQueue)
-			{
-				++writtenCount;
-			}
-
-			if (save == SwitchSave::WrittenOverQueue)
-			{
-				mergedMods.push_back(index);
-			}
-			else if (save == SwitchSave::Queued)
-			{
-				queuedMods.push_back(index);
+				changedMods.push_back(index);
 			}
 		}
 
-		// The queue is saved when it changed, by these switches or by the opening's pruning,
-		// and when Pending.ini lags the queue held, as after a start that wrote its items but
-		// could not save the queue: left so, the next start would write them again over what
-		// this session changed since. Once it holds the candidate, on disk or already, the
-		// window shows that one.
+		// Each switch and file that differs from the opening is written now, queued or refused
+		// (docs/mod-options.md 6.2, 6.3 and 6.5), the queued ones merged into a copy of the
+		// queue that is saved once, so a queue that cannot be saved refuses them all together.
+		// The merging drops an edit back to what its file holds by the rules of the row that
+		// made it, which every listed mod's rows give, and a switch by the game's own rule.
+		PendingWrites candidate = queue;
+		SettingsFileState fileState;
+		for (ListedMod const& mod : mods)
+		{
+			AddFileRows(mod, fileState);
+		}
+
+		// The row the description shows is let go first: a mod's rows may be read again
+		// before its save (RefreshReadOnlyChanges), and every changed mod's page is built again
+		// after, until SelectMod below shows the page again
+		describedSetting = nullptr;
+		AcceptReport report;
+		for (size_t const index : changedMods)
+		{
+			SaveModChanges(index, candidate, fileState, report);
+		}
+
+		// The queue is saved when it changed, by this Accept or by the opening's pruning, and
+		// when Pending.ini lags the queue held, as after a start that wrote its items but could
+		// not save the queue: left so, the next start would write them again over what this
+		// session changed since. Once it holds the candidate, on disk or already, the window
+		// shows that one.
 		QueueStore& store = GetQueueStore();
 		bool isQueueSaved = true;
 		if (store.IsFileBehind() || candidate.Save() != store.GetQueue().Save())
@@ -2727,21 +3920,44 @@ namespace optionsapi
 			if (!isQueueSaved)
 			{
 				LogError("Mod Options could not save %s: %s", store.GetQueuePath().c_str(), reason.c_str());
-				for (size_t const index : queuedMods)
+				std::string const failure = DescribeQueueFailure(reason);
+				for (size_t const index : report.queuedSwitches)
 				{
-					mods[index].failure = DescribeQueueFailure(reason);
+					mods[index].failure = failure;
 				}
 
 				// A switch written now whose old value stays queued in Pending.ini would be
 				// written back at the close, so it fails as well. Its box stays pending, and a
 				// second Accept finds the file as wanted and drops the old value then.
-				for (size_t const index : mergedMods)
+				for (size_t const index : report.mergedSwitches)
 				{
-					mods[index].failure = DescribeQueueFailure(reason);
+					mods[index].failure = failure;
 				}
 
-				writtenCount -= mergedMods.size();
-				queuedMods.clear();
+				report.writtenSwitches -= report.mergedSwitches.size();
+				report.queuedSwitches.clear();
+
+				// Settings that needed the queue fail the same way: queued ones would never be
+				// written, and ones written now over a queued item would be written back. A key
+				// another program removed, which a queued item would have put back, stays as it
+				// left it.
+				for (QueuedFileSave const& saved : report.queuedFiles)
+				{
+					ListedMod& mod = mods[saved.mod];
+					FailRows(mod.entry.page.settings, saved.rows, failure);
+					AddNoticeLine(report.failureLines, mod.entry.name + ": " + failure);
+					for (std::string const& line : saved.leftLines)
+					{
+						AddNoticeLine(report.savedLines, line);
+					}
+
+					if (saved.isWrittenNow)
+					{
+						report.writtenSettings -= saved.rows.size();
+					}
+				}
+
+				report.queuedFiles.clear();
 			}
 		}
 
@@ -2751,74 +3967,507 @@ namespace optionsapi
 		}
 
 		// A queued switch says what happens at the close, unless merging left nothing to do
-		size_t waitingCount = 0;
-		for (size_t const index : queuedMods)
+		size_t waitingSwitches = 0;
+		for (size_t const index : report.queuedSwitches)
 		{
 			ListedMod& mod = mods[index];
-			mod.savedNote = DescribeQueuedSwitch(mod, queue);
+			std::string const queuedNote = DescribeQueuedSwitch(mod, queue);
 			char const* const direction = mod.entry.isOn ? "on" : "off";
-			if (mod.savedNote.empty())
+			if (queuedNote.empty())
 			{
 				LogInfo("Mod Options: switching %s %s undid a change still waiting, so nothing is written.", mod.dll.path.c_str(), direction);
+				continue;
 			}
-			else
+
+			++waitingSwitches;
+			AddSavedNote(mod, queuedNote);
+			AddNoticeLine(report.savedLines, mod.entry.name + ": " + queuedNote);
+			LogInfo("Mod Options queued switching %s %s: %s", mod.dll.path.c_str(), direction, queuedNote.c_str());
+		}
+
+		// A queued file says when the close writes or creates it, then the keys removed
+		// meanwhile that it puts back. A folded switch's sentence above is the same one, which
+		// the notice then says once.
+		size_t waitingSettings = 0;
+		for (QueuedFileSave const& saved : report.queuedFiles)
+		{
+			if (!saved.isWrittenNow && !saved.noticeLine.empty())
 			{
-				++waitingCount;
-				LogInfo("Mod Options queued switching %s %s: %s", mod.dll.path.c_str(), direction, mod.savedNote.c_str());
+				waitingSettings += saved.rows.size();
+			}
+
+			AddNoticeLine(report.savedLines, saved.noticeLine);
+			for (std::string const& line : saved.putBackLines)
+			{
+				AddNoticeLine(report.savedLines, line);
 			}
 		}
 
 		// Saved switches are how the mods opened from now on; failed ones keep their pending
-		// boxes, " !" and their reason (7.5). Every page is drawn from the files as they are now.
-		std::vector<std::string> failureLines;
-		std::vector<std::string> savedLines;
-		for (size_t const index : changedMods)
+		// boxes, " !" and their reason (7.5)
+		for (size_t const index : report.switchedMods)
 		{
 			ListedMod& mod = mods[index];
 			if (mod.failure.empty())
 			{
 				mod.entry.wasOnWhenOpened = mod.entry.isOn;
-			}
-			else
-			{
-				failureLines.push_back(mod.entry.name + ": " + mod.failure);
-				LogWarn("Mod Options could not switch %s %s: %s", mod.dll.path.c_str(), mod.entry.isOn ? "on" : "off", mod.failure.c_str());
+				continue;
 			}
 
-			// Where a change went is said even beside a failure, as a VirtualStore write that
-			// went through before the queue failed
-			if (!mod.savedNote.empty())
+			AddNoticeLine(report.failureLines, mod.entry.name + ": " + mod.failure);
+			LogWarn("Mod Options could not switch %s %s: %s", mod.dll.path.c_str(), mod.entry.isOn ? "on" : "off", mod.failure.c_str());
+		}
+
+		// Every mod that changed anything is drawn from its files as they are now, with the
+		// saved queue laid over: failed rows keep their pending values and reasons, and the
+		// rest show what was saved, or what another program wrote meanwhile (7.5). The rows
+		// are replaced, so no row is described until SelectMod below shows the page again.
+		size_t failedCount = 0;
+		for (size_t const index : changedMods)
+		{
+			ListedMod& mod = mods[index];
+			failedCount += mod.failure.empty() ? 0 : 1;
+			for (PageSetting const& setting : mod.entry.page.settings)
 			{
-				savedLines.push_back(mod.entry.name + ": " + mod.savedNote);
+				failedCount += setting.failure.empty() ? 0 : 1;
 			}
 
-			ReadSwitchState(mod);
-			CheckSwitch(mod);
-			BuildDllPage(mod, queue);
+			if (mod.hasSettings)
+			{
+				RebuildSettings(mod);
+			}
+
+			if (mod.isDll)
+			{
+				ReadSwitchState(mod);
+				CheckSwitch(mod);
+				BuildDllPage(mod, queue);
+			}
 		}
 
 		BuildOptionsApiPage();
 		SelectMod(selectedMod);
-		LogInfo("Mod Options accepted: %zu switches saved now, %zu wait for the game to close, %zu failed.", writtenCount, waitingCount, failureLines.size());
+		LogInfo("Mod Options accepted: %zu switches and %zu settings saved now, %zu switches and %zu settings wait for the game to close, %zu failed.", report.writtenSwitches, report.writtenSettings, waitingSwitches, waitingSettings, failedCount);
 
-		// Failures keep the window open and lead the notice, with what the other switches did
+		// Failures keep the window open and lead the notice, with what the other changes did
 		// after them: a later Accept that changes nothing closes the window without a notice,
-		// so it is said now or only on their pages. With no failure, what waits for the close
-		// or went to the VirtualStore is said before the window closes; else it closes at once.
-		if (!failureLines.empty())
+		// so it is said now or only on their pages. With no failure, what waits for the close,
+		// was changed meanwhile or went to the VirtualStore is said before the window closes;
+		// else it closes at once.
+		if (!report.failureLines.empty())
 		{
-			std::vector<std::string> noticeLines = failureLines;
-			noticeLines.insert(noticeLines.end(), savedLines.begin(), savedLines.end());
+			std::vector<std::string> noticeLines = report.failureLines;
+			noticeLines.insert(noticeLines.end(), report.savedLines.begin(), report.savedLines.end());
 			ShowNotice(NoticeKind::Failures, noticeLines);
 		}
-		else if (!savedLines.empty())
+		else if (!report.savedLines.empty())
 		{
-			ShowNotice(NoticeKind::Saved, savedLines);
+			ShowNotice(NoticeKind::Saved, report.savedLines);
 		}
 		else
 		{
 			Close();
 		}
+	}
+
+	void cModOptionsWinProc::SaveModChanges(size_t modIndex, PendingWrites& candidate, TargetFileState& state, AcceptReport& report)
+	{
+		// A row an earlier Accept could not save, which the files read after it made read-only,
+		// is read again first: the player may have fixed what kept it, as its page said to
+		ListedMod& mod = mods[modIndex];
+		RefreshReadOnlyChanges(mod);
+
+		// What the last Accept said of this mod goes; this one says it afresh
+		mod.failure.clear();
+		mod.savedNote.clear();
+		for (PageSetting& setting : mod.entry.page.settings)
+		{
+			setting.failure.clear();
+		}
+
+		// A change still read-only fails again with the reason, which keeps the window open
+		// and the value pending: no save takes a read-only row, so it would be dropped unsaid,
+		// the window closed as if it were saved (docs/mod-options.md 7.5)
+		for (PageSetting& setting : mod.entry.page.settings)
+		{
+			if (!IsReadOnlyChange(setting))
+			{
+				continue;
+			}
+
+			setting.failure = NOT_SAVED_START + setting.readOnlyReason;
+			LogWarn("Mod Options did not save %s of %s: %s", NameRowForLog(setting).c_str(), setting.filePath.c_str(), setting.readOnlyReason.c_str());
+			AddNoticeLine(report.failureLines, mod.entry.name + ", " + setting.label + ": " + setting.failure);
+		}
+
+		// The switch is written on its own unless the mod's rows keep values in its loader
+		// ini, whose save then carries it (6.5, FileSaveContext::isSwitchChanged); not for a
+		// build or a declaration whose rows this plugin may not write (ShouldFoldSwitch)
+		bool const isSwitchChanged = mod.isDll && mod.entry.isOn != mod.entry.wasOnWhenOpened;
+		bool const isSwitchFolded = isSwitchChanged && ShouldFoldSwitch(mod);
+		if (isSwitchChanged)
+		{
+			report.switchedMods.push_back(modIndex);
+		}
+
+		if (isSwitchChanged && !isSwitchFolded)
+		{
+			SwitchSave const save = SaveSwitch(mod, candidate, state);
+			if (save == SwitchSave::Written || save == SwitchSave::WrittenOverQueue)
+			{
+				++report.writtenSwitches;
+			}
+
+			if (save == SwitchSave::WrittenOverQueue)
+			{
+				report.mergedSwitches.push_back(modIndex);
+			}
+			else if (save == SwitchSave::Queued)
+			{
+				report.queuedSwitches.push_back(modIndex);
+			}
+
+			// A write that went to the VirtualStore is said even if the queue fails after
+			if (!mod.savedNote.empty())
+			{
+				AddNoticeLine(report.savedLines, mod.entry.name + ": " + mod.savedNote);
+			}
+		}
+
+		// The files whose rows changed, and the loader ini carrying the switch, in the order
+		// the rows first name them
+		std::vector<SettingsFileFacts const*> filesToSave;
+		for (SettingsFileFacts const& file : mod.files)
+		{
+			if ((isSwitchFolded && file.isLoaderIni) || !FindChangedRows(mod.entry.page.settings, file.path).empty())
+			{
+				filesToSave.push_back(&file);
+			}
+		}
+
+		if (filesToSave.empty())
+		{
+			return;
+		}
+
+		// Each read again now, rather than as the window opened it (6.2 rule 9), and compared
+		// with the opening's facts to find a file that appeared or went since
+		std::vector<SettingsFileFacts> const filesNow = ReadSettingsFiles(mod.declaration.declaration, mod.dll.path);
+		for (SettingsFileFacts const* const opened : filesToSave)
+		{
+			// The same declaration names the same files, so each is found; a file not found
+			// cannot be planned, and its rows say so rather than be dropped unsaid
+			bool const isFolded = isSwitchFolded && opened->isLoaderIni;
+			SettingsFileFacts const* const fileNow = FindFileFacts(filesNow, opened->path);
+			if (fileNow == nullptr)
+			{
+				std::string const failure = std::string(NOT_SAVED_START) + "SC4 Options API could not read " + opened->name + " again.";
+				LogError("Mod Options could not read %s again at Accept.", opened->path.c_str());
+				FailRows(mod.entry.page.settings, FindChangedRows(mod.entry.page.settings, opened->path), failure);
+				if (isFolded)
+				{
+					mod.failure = failure;
+				}
+
+				AddNoticeLine(report.failureLines, mod.entry.name + ": " + failure);
+				continue;
+			}
+
+			// The queue's item for the file as the candidate holds it now, which the plan's
+			// item replaces when merged, so its creation and required keys carry on
+			FileSaveContext context;
+			context.dllPath = mod.dll.path;
+			context.isDllRunning = mod.dll.isLoaded;
+			context.wasPresentWhenOpened = opened->isPresent;
+			context.isQueueReadOnly = IsQueueReadOnly();
+			context.isSwitchChanged = isFolded;
+			context.shouldBeOn = mod.entry.isOn;
+			context.queuedItem = FindItemFor(candidate, opened->path);
+			SaveSettingsFile(modIndex, *fileNow, context, candidate, state, report);
+		}
+	}
+
+	void cModOptionsWinProc::SaveSettingsFile(size_t modIndex, SettingsFileFacts const& file, FileSaveContext const& context, PendingWrites& candidate, TargetFileState& state, AcceptReport& report)
+	{
+		ListedMod& mod = mods[modIndex];
+		std::vector<PageSetting>& settings = mod.entry.page.settings;
+		FileSavePlan const plan = PlanFileSave(settings, mod.declaration.declaration, file, context);
+
+		// The switch's own refusal, found in the file as it is now, or in sc4pac's copy a
+		// missing one is to be made from, which its sentence then names rather than blame the
+		// missing file: the rows go on without it, and the switch fails as one without
+		// settings would (6.5)
+		if (context.isSwitchChanged && plan.switchRefusal != SwitchRefusal::None)
+		{
+			std::string const& refusingFile = plan.switchRefusalFileName.empty() ? file.name : plan.switchRefusalFileName;
+			mod.failure = DescribeSwitchRefusal(plan.switchRefusal, refusingFile);
+		}
+
+		// Each refused row says why, by its own sentence or its file's
+		FailRefusedRows(modIndex, plan, report);
+
+		// The whole file refused: nothing of it is written or queued, so the switch it carried
+		// fails with the file's sentence, and each key another program changed meanwhile stays
+		// as it left it
+		if (plan.kind == FileSaveKind::Refused)
+		{
+			LogWarn("Mod Options did not save %s: %s", file.path.c_str(), plan.refusal.c_str());
+			if (context.isSwitchChanged && mod.failure.empty())
+			{
+				mod.failure = NOT_SAVED_START + plan.refusal;
+			}
+
+			ReportChangedMeanwhile(modIndex, file, plan, false, report);
+			return;
+		}
+
+		std::vector<size_t> const savedRows = FindSavedRows(plan, settings.size());
+		bool const isFileSaved = (plan.kind == FileSaveKind::Queue) ? QueueSettingsFile(modIndex, file, plan, savedRows, candidate, state, report) : WriteSettingsFile(modIndex, file, plan, savedRows, candidate, state, report);
+		ReportChangedMeanwhile(modIndex, file, plan, isFileSaved, report);
+	}
+
+	void cModOptionsWinProc::FailRefusedRows(size_t modIndex, FileSavePlan const& plan, AcceptReport& report)
+	{
+		ListedMod& mod = mods[modIndex];
+		std::vector<PageSetting>& settings = mod.entry.page.settings;
+		for (RowSave const& rowSave : plan.rows)
+		{
+			if (rowSave.result != RowSaveResult::Refused || rowSave.setting >= settings.size())
+			{
+				continue;
+			}
+
+			// A file refused whole gives each of its rows its sentence, unless a row was refused
+			// for its own reason first, which stays true of it and says more (SettingsSave.cpp,
+			// RefuseFile). The file's sentence leads the notice once; the caller logs it once.
+			PageSetting& setting = settings[rowSave.setting];
+			std::string const& reason = rowSave.reason.empty() ? plan.refusal : rowSave.reason;
+			setting.failure = NOT_SAVED_START + reason;
+			if (plan.kind == FileSaveKind::Refused && reason == plan.refusal)
+			{
+				AddNoticeLine(report.failureLines, mod.entry.name + ": " + setting.failure);
+				continue;
+			}
+
+			LogWarn("Mod Options did not save %s of %s: %s", NameRowForLog(setting).c_str(), plan.targetPath.c_str(), reason.c_str());
+			AddNoticeLine(report.failureLines, mod.entry.name + ", " + setting.label + ": " + setting.failure);
+		}
+	}
+
+	void cModOptionsWinProc::ReportChangedMeanwhile(size_t modIndex, SettingsFileFacts const& file, FileSavePlan const& plan, bool isFileSaved, AcceptReport& report)
+	{
+		ListedMod const& mod = mods[modIndex];
+		std::vector<PageSetting> const& settings = mod.entry.page.settings;
+
+		// A file queued for the close puts a removed key back only if the queue is saved, so
+		// what is said of it waits for that with the file's own line (QueuedFileSave), which
+		// QueueSettingsFile has just added
+		bool const isQueued = plan.kind == FileSaveKind::Queue && isFileSaved && !report.queuedFiles.empty();
+		QueuedFileSave* const queuedFile = isQueued ? &report.queuedFiles.back() : nullptr;
+		for (RowSave const& rowSave : plan.rows)
+		{
+			if (rowSave.result != RowSaveResult::ChangedMeanwhile || rowSave.setting >= settings.size())
+			{
+				continue;
+			}
+
+			// The log keeps the key's three values: what the window opened with, what the file
+			// holds now (empty when the key is gone) and what the player chose (8)
+			PageSetting const& setting = settings[rowSave.setting];
+			char const* const openedText = setting.openedFileKey.isPresent ? setting.openedFileKey.value.c_str() : "(missing)";
+			char const* const nowText = rowSave.reason.empty() ? "(missing)" : rowSave.reason.c_str();
+			std::string const chosen = SpellSettingValue(setting.row, setting.value);
+			std::string const leftLine = mod.entry.name + ": " + setting.row.key + " in " + file.name + " was changed by another program while Mod Options was open, so it was left as that program wrote it.";
+			if (!rowSave.isDefaultPutBack || !isFileSaved)
+			{
+				LogWarn("Mod Options left %s in [%s] of %s as another program wrote it while the window was open: it held %s, it holds %s now, and %s was chosen.", setting.row.key.c_str(), setting.row.section.c_str(), file.path.c_str(), openedText, nowText, chosen.c_str());
+				AddNoticeLine(report.savedLines, leftLine);
+				continue;
+			}
+
+			// A Required or Hidden key it removed goes back at its default with the file's save,
+			// which repairs a file that lacks one whenever it is written (6.2 rule 8): neither
+			// the player's value nor the other program's, so the notice says which. The default
+			// is spelled as the save writes it (MakeRowEdit).
+			std::string const defaultText = SpellSettingValue(setting.row, setting.row.defaultValue);
+			std::string const putBackLine = mod.entry.name + ": " + setting.row.key + " in " + file.name + " was removed by another program while Mod Options was open, so its default, " + defaultText + ", was put back.";
+			LogWarn("Mod Options found %s in [%s] of %s removed by another program while the window was open, so its default, %s, %s: it held %s, and %s was chosen.", setting.row.key.c_str(), setting.row.section.c_str(), file.path.c_str(), defaultText.c_str(), (queuedFile != nullptr) ? "is put back when the game closes" : "was put back", openedText, chosen.c_str());
+			if (queuedFile != nullptr)
+			{
+				queuedFile->putBackLines.push_back(putBackLine);
+				queuedFile->leftLines.push_back(leftLine);
+				continue;
+			}
+
+			AddNoticeLine(report.savedLines, putBackLine);
+		}
+	}
+
+	bool cModOptionsWinProc::WriteSettingsFile(size_t modIndex, SettingsFileFacts const& file, FileSavePlan const& plan, std::vector<size_t> const& savedRows, PendingWrites& candidate, TargetFileState& state, AcceptReport& report)
+	{
+		ListedMod& mod = mods[modIndex];
+		std::vector<PageSetting>& settings = mod.entry.page.settings;
+
+		// New bytes are written in place now, over the bytes the plan was made from, which the
+		// writer finds again or refuses (6.2 rules 9 to 11). Equal bytes need no write: the
+		// file holds every value chosen already.
+		bool isWritten = false;
+		if (plan.kind == FileSaveKind::WriteNow)
+		{
+			IniFileWriter& writer = GetIniFileWriter();
+			IniWriteReport const writeReport = writer.WriteInPlace(file.path, plan.readBytes, plan.newBytes);
+			if (writeReport.outcome != IniWriteOutcome::Written)
+			{
+				// Every row of the file fails with the writer's reason, and so does the switch
+				// it carried; the log keeps each key and both its values (8)
+				std::string const failure = DescribeWriteFailure(writeReport, writer.GetBackupPath(file.path, BackupKind::Previous));
+				LogError("Mod Options could not write %s: %s", file.path.c_str(), failure.c_str());
+				for (size_t const row : savedRows)
+				{
+					PageSetting const& setting = settings[row];
+					char const* const openedText = setting.openedFileKey.isPresent ? setting.openedFileKey.value.c_str() : "(missing)";
+					LogError("Mod Options could not save %s in [%s] of %s: it holds %s, and %s was chosen.", setting.row.key.c_str(), setting.row.section.c_str(), file.path.c_str(), openedText, SpellSettingValue(setting.row, setting.value).c_str());
+				}
+
+				FailRows(settings, savedRows, failure);
+				if (plan.hasSwitch)
+				{
+					mod.failure = failure;
+				}
+
+				AddNoticeLine(report.failureLines, mod.entry.name + ": " + failure);
+				return false;
+			}
+
+			isWritten = true;
+			LogInfo("Mod Options wrote %s.", file.path.c_str());
+
+			// Under Program Files the write lands in the VirtualStore, which the game and every
+			// mod read, but Notepad and sc4pac do not (6.3)
+			if (writeReport.isInVirtualStore)
+			{
+				std::string const sentence = DescribeVirtualStoreWrite(writeReport.finalPath);
+				AddSavedNote(mod, sentence);
+				AddNoticeLine(report.savedLines, mod.entry.name + ": " + sentence);
+				LogInfo("Mod Options: the change went to the VirtualStore, %s.", writeReport.finalPath.c_str());
+			}
+		}
+		else if (!savedRows.empty() || plan.hasSwitch)
+		{
+			LogDebug("Mod Options: %s holds what was chosen already, so it was not written.", file.path.c_str());
+		}
+
+		// A queued item the file had, left by an earlier opening or a start that could not
+		// write it, would write its old values back over these at the close. Merged with the
+		// edits just made, which the file now holds, they are dropped as held (6.3, merging),
+		// and the item's other edits and creation rules stay as queued. The queue's save may
+		// still fail them.
+		bool const isMerged = !plan.item.targetPath.empty();
+		if (isMerged && !candidate.Add(plan.item, state))
+		{
+			std::string const failure = DescribeQueueFailure(QUEUE_FULL_REASON);
+			LogError("Mod Options could not drop the changes still waiting for %s, as Pending.ini cannot hold its item: %s", file.path.c_str(), failure.c_str());
+			FailRows(settings, savedRows, failure);
+			if (plan.hasSwitch)
+			{
+				mod.failure = failure;
+			}
+
+			// The file holds the new bytes all the same
+			AddNoticeLine(report.failureLines, mod.entry.name + ": " + failure);
+			return isWritten;
+		}
+
+		if (isMerged)
+		{
+			report.queuedFiles.push_back({ modIndex, savedRows, true, std::string() });
+			if (plan.hasSwitch)
+			{
+				report.mergedSwitches.push_back(modIndex);
+			}
+
+			LogInfo("Mod Options: the changes still waiting for %s that this Accept wrote were dropped.", file.path.c_str());
+		}
+
+		// Each saved row is logged. A Now row of a mod that runs moves its running value on, as
+		// the mod reads its file itself (2.4); our own log level waits for the window to go.
+		for (size_t const row : savedRows)
+		{
+			PageSetting const& setting = settings[row];
+			if (setting.role != SettingRole::Declared)
+			{
+				continue;
+			}
+
+			std::string const spelled = SpellSettingValue(setting.row, setting.value);
+			LogInfo("Mod Options saved %s=%s in [%s] of %s.", setting.row.key.c_str(), spelled.c_str(), setting.row.section.c_str(), file.path.c_str());
+			if (setting.row.effect != SettingEffect::Now || !mod.dll.isLoaded)
+			{
+				continue;
+			}
+
+			GetRunningValues().MoveOn(mod.dll.path, setting.id, spelled);
+			if (!mod.isDll && IsSameName(setting.id, OPTIONS_API_LOG_LEVEL_ID, NameMatch::IgnoringCase))
+			{
+				hasSavedLogLevel = true;
+				savedLogLevel = spelled;
+			}
+		}
+
+		report.writtenSettings += savedRows.size();
+		if (plan.hasSwitch)
+		{
+			++report.writtenSwitches;
+			LogInfo("Mod Options switched %s %s in %s.", mod.dll.path.c_str(), mod.entry.isOn ? "on" : "off", file.path.c_str());
+		}
+
+		return isWritten;
+	}
+
+	bool cModOptionsWinProc::QueueSettingsFile(size_t modIndex, SettingsFileFacts const& file, FileSavePlan const& plan, std::vector<size_t> const& savedRows, PendingWrites& candidate, TargetFileState& state, AcceptReport& report)
+	{
+		ListedMod& mod = mods[modIndex];
+		std::vector<PageSetting>& settings = mod.entry.page.settings;
+
+		// The item as the page wants it now joins the candidate queue, which Accept saves once
+		// every mod is through (6.3); one Pending.ini cannot hold fails the file's rows and the
+		// switch it carried
+		if (!candidate.Add(plan.item, state))
+		{
+			std::string const failure = DescribeQueueFailure(QUEUE_FULL_REASON);
+			LogError("Mod Options could not queue the changes for %s: %s", file.path.c_str(), failure.c_str());
+			FailRows(settings, savedRows, failure);
+			if (plan.hasSwitch)
+			{
+				mod.failure = failure;
+			}
+
+			AddNoticeLine(report.failureLines, mod.entry.name + ": " + failure);
+			return false;
+		}
+
+		// What the close does with the file, said once the queue is saved: written in place,
+		// or created, as the item's source says. Merging may leave nothing to do there, as for
+		// a change back to what the file holds.
+		std::string noticeLine;
+		if (FindItemFor(candidate, file.path) != nullptr)
+		{
+			noticeLine = mod.entry.name + ": " + DescribeQueuedWrite(file.name, plan.item.source);
+			LogInfo("Mod Options queued %s for %s, which is %s when the game closes.", DescribeChangeCount(savedRows.size()).c_str(), file.path.c_str(), plan.isCreation ? "created" : "written");
+		}
+		else
+		{
+			LogInfo("Mod Options: the changes for %s undid ones still waiting, so nothing is written there.", file.path.c_str());
+		}
+
+		bool const isQueued = !noticeLine.empty();
+		report.queuedFiles.push_back({ modIndex, savedRows, false, noticeLine });
+		if (plan.hasSwitch)
+		{
+			report.queuedSwitches.push_back(modIndex);
+		}
+
+		return isQueued;
 	}
 
 	void cModOptionsWinProc::ShowNotice(NoticeKind kind, std::vector<std::string> const& noticeLines)
@@ -2877,6 +4526,11 @@ namespace optionsapi
 			return;
 		}
 
+		// A field clicked while the notice showed gives up its focus first, while it still
+		// shows, so its text is put back rather than read (CommitField): the notice's buttons
+		// take no focus, and once the answer changed the page (Turn Off puts a note in front
+		// of its rows), the field's row would point at another setting
+		FocusWindow();
 		NoticeKind const kind = noticeKind;
 		HideNotice();
 
@@ -2947,19 +4601,49 @@ namespace optionsapi
 
 	void cModOptionsWinProc::ResetPage(void)
 	{
-		// The button is greyed on a page without settings, so this is only a guard
-		if (!HasStoringSettings(mods[selectedMod].entry.page))
+		// The button is greyed on a page without a row the player can change, so this is only
+		// a guard
+		if (!CanResetPage(mods[selectedMod].entry.page))
 		{
 			return;
 		}
 
+		// Every declared row that is not read-only takes its Default, greyed ones included, as
+		// their condition may come back; the list's switches and the "Create X.ini" row stay
+		// (docs/mod-options.md 7.5). Nothing is saved before Accept, so nothing asks.
 		FocusWindow();
-		for (PageSetting& setting : mods[selectedMod].entry.page.settings)
+		if (ResetSettingsToDefaults(mods[selectedMod].entry.page.settings))
 		{
-			setting.value = setting.defaultValue;
+			LogDebug("Mod Options: Default Settings on the page of %s.", mods[selectedMod].entry.name.c_str());
 		}
 
-		ShowPage();
+		ShowChangedPage();
+	}
+
+	void cModOptionsWinProc::ApplySavedLogLevel(void)
+	{
+		if (!hasSavedLogLevel)
+		{
+			return;
+		}
+
+		// Once only, whatever comes of it
+		hasSavedLogLevel = false;
+		LogLevel level = LOG_LEVEL_INFO;
+		if (!ParseLogLevel(savedLogLevel.c_str(), &level))
+		{
+			LogWarn("Mod Options saved the log level %s, which SC4 Options API does not read, so the log stays as it is.", savedLogLevel.c_str());
+			return;
+		}
+
+		// Said before the change, so a level that logs less still leaves the reason its lines
+		// stop. A log not opened at this start cannot take it, as opening it now would empty
+		// it; its row was then a NextStart one, so this is only a guard.
+		LogInfo("Mod Options: SC4OptionsAPI.log logs at %s from now on, as saved in SC4OptionsAPI.ini.", savedLogLevel.c_str());
+		if (!LogSetLevel(level))
+		{
+			LogWarn("Mod Options could not change the log level now; SC4OptionsAPI.ini gives it at the next start.");
+		}
 	}
 
 	void cModOptionsWinProc::Close(void)

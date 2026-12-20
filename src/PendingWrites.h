@@ -47,19 +47,25 @@ namespace optionsapi
 	/** Where a target file that does not exist comes from when the queue is flushed. */
 	enum class CreationSource : uint32_t
 	{
-		// Nowhere: the target exists and is edited in place
+		// Nowhere: the target exists and is edited in place. One removed by the flush is made
+		// again from the DLL's switch alone when the item holds it, else the item is dropped
+		// (QueueStore.cpp).
 		None,
 
 		// A copy of <name>_sc4pacnew.ini beside it, as it is at the flush, with the edits and
-		// required keys applied; from the item's created keys instead when that copy is gone and
-		// the item has them
+		// required keys applied; from the item's created keys instead when that copy is gone,
+		// or cannot give the file (for an item with the DLL's switch, any reason; for another,
+		// a copy no try can read as it is), and the item has them, else, for an item with the
+		// switch, from its switch alone (QueueStore.cpp)
 		Pacnew,
 
 		// The item's created keys, each at the value the page showed for the missing file, then
 		// the edits and required keys applied (6.3)
 		Declaration,
 
-		// The edits alone, such as [Admin] and Enabled=false for a DLL without an ini (6.5)
+		// The edits alone, such as [Admin] and Enabled=false for a DLL without an ini (6.5).
+		// The flush writes only the DLL's switch so, never settings edits, which would make a
+		// partial settings file (QueueStore.cpp).
 		Edits,
 	};
 
@@ -91,7 +97,9 @@ namespace optionsapi
 		// value is dropped as held, so a created key holding another value would write that
 		// instead of what the player chose. Creating the file then changes nothing but the
 		// player's edits. Kept for a Pacnew creation too when the declaration may make the file,
-		// as the fallback when the _sc4pacnew file is gone at the flush (CreateFile).
+		// as the fallback when the _sc4pacnew file is gone or cannot give the file at the flush
+		// (CreateFile). With the required keys they name every key the mod lets a write add, so
+		// the flush never adds the key of an edit outside them (QueueStore.cpp, CanAddEditKey).
 		std::vector<PendingEdit> createdKeys;
 
 		// The keys of the Required and Hidden rows (6.2 rule 8, unless AddKey=no), each with its
@@ -217,6 +225,13 @@ namespace optionsapi
 
 	//// Public API
 
+	/**
+	 * How many changes an item holds, for the log and the Options API page: one per edit, or
+	 * one for an item that holds no edit and only asks for its file to be created (the host
+	 * row "Create X.ini with the settings below"), which Accept counts as a change too.
+	 */
+	size_t CountItemChanges(PendingItem const& item);
+
 	/** What the flush does with an item, given what is on disk (6.3, G11). */
 	FlushAction PlanFlush(PendingItem const& item, FlushFacts const& facts);
 
@@ -225,7 +240,8 @@ namespace optionsapi
 	 * naming SC4 Options API, then each section in the order its first key came, each key with
 	 * its edited value where the player changed it, edits for other keys after them, then the
 	 * item's required keys that neither gave, LF endings, a blank line between sections. From
-	 * the edits alone it holds the edits and nothing else, as it is a loader ini (6.5).
+	 * the edits alone it holds the edits and nothing else, as it is a loader ini (6.5); the
+	 * flush gives it the item's switch edits alone (QueueStore.cpp).
 	 */
 	std::string BuildCreatedFile(PendingItem const& item, FlushAction action);
 

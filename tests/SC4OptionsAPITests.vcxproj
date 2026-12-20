@@ -120,6 +120,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="BuiltInDeclarationsTests.cpp" />
     <ClCompile Include="DeclarationsTests.cpp" />
     <ClCompile Include="FileHashTests.cpp" />
     <ClCompile Include="HelperParityTests.cpp" />
@@ -127,11 +128,14 @@
     <ClCompile Include="IniDocumentTests.cpp" />
     <ClCompile Include="IniFilesTests.cpp" />
     <ClCompile Include="ModOptionsPageTests.cpp" />
+    <ClCompile Include="ModRegistryTests.cpp" />
     <ClCompile Include="ModSwitchesTests.cpp" />
     <ClCompile Include="PendingWritesTests.cpp" />
     <ClCompile Include="PluginNamesTests.cpp" />
     <ClCompile Include="QueueStoreTests.cpp" />
     <ClCompile Include="SettingValuesTests.cpp" />
+    <ClCompile Include="SettingsPageTests.cpp" />
+    <ClCompile Include="SettingsSaveTests.cpp" />
     <ClCompile Include="TestFiles.cpp" />
     <ClCompile Include="TestHarness.cpp" />
     <ClCompile Include="TestMain.cpp" />
@@ -158,11 +162,14 @@
     <ClCompile Include="..\src\IniFiles.cpp" />
     <ClCompile Include="..\src\Logger.cpp" />
     <ClCompile Include="..\src\ModOptionsPage.cpp" />
+    <ClCompile Include="..\src\ModRegistry.cpp" />
     <ClCompile Include="..\src\ModSwitches.cpp" />
     <ClCompile Include="..\src\PendingWrites.cpp" />
     <ClCompile Include="..\src\PluginNames.cpp" />
     <ClCompile Include="..\src\QueueStore.cpp" />
     <ClCompile Include="..\src\SettingValues.cpp" />
+    <ClCompile Include="..\src\SettingsPage.cpp" />
+    <ClCompile Include="..\src\SettingsSave.cpp" />
     <ClCompile Include="..\src\WindowsText.cpp" />
     <ClCompile Include="..\src\WriteJournal.cpp" />
   </ItemGroup>
@@ -178,12 +185,16 @@
     <ClInclude Include="..\src\Logger.h" />
     <ClInclude Include="..\src\ModOptionsLayout.h" />
     <ClInclude Include="..\src\ModOptionsPage.h" />
+    <ClInclude Include="..\src\ModRegistry.h" />
     <ClInclude Include="..\src\ModSwitches.h" />
     <ClInclude Include="..\src\PendingWrites.h" />
     <ClInclude Include="..\src\PluginDlls.h" />
     <ClInclude Include="..\src\PluginNames.h" />
     <ClInclude Include="..\src\QueueStore.h" />
+    <ClInclude Include="..\src\SettingKinds.h" />
     <ClInclude Include="..\src\SettingValues.h" />
+    <ClInclude Include="..\src\SettingsPage.h" />
+    <ClInclude Include="..\src\SettingsSave.h" />
     <ClInclude Include="..\src\WindowsText.h" />
     <ClInclude Include="..\src\WriteJournal.h" />
   </ItemGroup>

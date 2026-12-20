@@ -1766,6 +1766,26 @@ namespace optionsapi
 			CHECK_EQUAL(run, DescribeQueue(queue), "C:\\Plugins\\Kept.ini < C:\\Plugins\\Kept.dll: Declaration, requested; create {} required {} edit {}\n");
 		}
 
+		/** CountItemChanges: one per edit, one for a creation asked for alone. */
+		void TestCountItemChanges(TestRun& run)
+		{
+			run.BeginCase("CountItemChanges: edits, a creation asked for alone, both, neither");
+
+			PendingItem edits = MakeItem(AUTOSAVE_INI, AUTOSAVE_DLL, CreationSource::None, { MakeEdit("Admin", "Enabled", "false"), MakeEdit("AutoSave", "IntervalInMinutes", "30") });
+			CHECK_EQUAL(run, CountItemChanges(edits), static_cast<size_t>(2));
+
+			PendingItem requested = MakeItem(AUTOSAVE_INI, AUTOSAVE_DLL, CreationSource::Pacnew, {});
+			requested.isCreationRequested = true;
+			CHECK_EQUAL(run, CountItemChanges(requested), static_cast<size_t>(1));
+
+			// Beside edits the request is part of them: the file they go into is made anyway
+			edits.isCreationRequested = true;
+			CHECK_EQUAL(run, CountItemChanges(edits), static_cast<size_t>(2));
+
+			PendingItem const empty = MakeItem(AUTOSAVE_INI, AUTOSAVE_DLL, CreationSource::None, {});
+			CHECK_EQUAL(run, CountItemChanges(empty), static_cast<size_t>(0));
+		}
+
 		/** PlanFlush in every branch. */
 		void TestPlanFlush(TestRun& run)
 		{
@@ -1963,6 +1983,7 @@ namespace optionsapi
 		TestRoundTrips(run);
 		TestLoadRefusals(run);
 		TestLoadSkips(run);
+		TestCountItemChanges(run);
 		TestPlanFlush(run);
 		TestCreatedFiles(run);
 		TestApplyEdits(run);

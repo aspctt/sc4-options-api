@@ -22,7 +22,7 @@
 //// Dependencies
 
 #include "IniDocument.h"
-#include "ModOptionsPage.h"
+#include "SettingKinds.h"
 
 #include <stddef.h>
 #include <stdint.h>
